@@ -29,9 +29,13 @@ export async function proxy(request: NextRequest) {
     }
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims() verifies the access token's signature locally against the project's cached
+  // signing keys (and still refreshes an expired session through the cookies above), instead of
+  // a round trip to the Auth server on every request as getUser() does. It falls back to
+  // getUser() by itself for symmetric (HS*) tokens. This is a gate, not the authority: pages
+  // still call getUser() in getSession(), and Postgres verifies the same token for every query.
+  const { data: claimsData } = await supabase.auth.getClaims();
+  const user = claimsData?.claims?.sub ? claimsData.claims : null;
 
   const { pathname } = request.nextUrl;
   const isPublic = PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"));

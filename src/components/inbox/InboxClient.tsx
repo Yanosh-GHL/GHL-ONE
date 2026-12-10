@@ -148,18 +148,19 @@ export function InboxClient({ initial, dueTasks, cancelledMeetingIds = [] }: { i
     const at = new Date().toISOString();
     setItems((s) => s.map((x) => (ids.includes(x.id) ? { ...x, read_at: x.read_at || at } : x)));
     await createClient().from("notifications").update({ read_at: at }).in("id", ids).is("read_at", null);
+    // The list is already updated above and the shell badge re-counts on this event, so the
+    // full-page refresh that used to follow (layout + inbox queries again) bought nothing.
     announceNotificationsChanged();
-    router.refresh();
   }
   async function markAll() {
     const at = new Date().toISOString();
     setItems((s) => s.map((x) => ({ ...x, read_at: x.read_at || at })));
     await createClient().from("notifications").update({ read_at: at }).eq("user_id", profile.id).is("read_at", null);
     announceNotificationsChanged();
-    router.refresh();
   }
-  async function open(row: Row) {
-    await markRead(row.items.filter((x) => !x.read_at).map((x) => x.id));
+  function open(row: Row) {
+    // Navigate at once; the read marker is saved in the background (it is already shown as read).
+    void markRead(row.items.filter((x) => !x.read_at).map((x) => x.id));
     if (row.latest.link) router.push(row.latest.link);
   }
   async function snooze(row: Row, minutes: number) {
@@ -190,7 +191,6 @@ export function InboxClient({ initial, dueTasks, cancelledMeetingIds = [] }: { i
     const back = new Set(data.map((d) => d.id));
     setItems((s) => s.map((x) => (back.has(x.id) ? { ...x, read_at: null, snoozed_until: null } : x)));
     announceNotificationsChanged();
-    router.refresh();
   }
 
   return (

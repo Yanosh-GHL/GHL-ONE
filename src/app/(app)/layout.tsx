@@ -1,4 +1,5 @@
-import { getSession } from "@/lib/session";
+import { redirect } from "next/navigation";
+import { getAuthUser, getSession } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import { SessionProvider } from "@/components/providers/SessionProvider";
 import { AppShell } from "@/components/shell/AppShell";
@@ -7,13 +8,18 @@ import { PendingPoliciesBanner } from "@/components/policies/PendingPoliciesBann
 import type { Screen } from "@/lib/screens";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const session = await getSession();
+  // The shell's queries need only the user id, which comes from the token without a round trip,
+  // so they run alongside the profile read instead of waiting for it. If the account may not use
+  // the app, getSession() redirects and the other results are discarded (RLS returns them nothing).
+  const user = await getAuthUser();
+  if (!user) redirect("/login");
   const supabase = await createClient();
-  const [{ data: departments }, { data: people }, { count: inbox }, { count: approvals }, { data: unread }, { data: screens }, { data: platformAdmin }, { data: platformRole }, { data: perms }] = await Promise.all([
+  const [session, { data: departments }, { data: people }, { count: inbox }, { count: approvals }, { data: unread }, { data: screens }, { data: platformAdmin }, { data: platformRole }, { data: perms }] = await Promise.all([
+    getSession(),
     supabase.from("departments").select("*").order("position"),
     supabase.from("profiles").select("id,full_name,avatar_url,designation,department_id,role,presence,email").eq("is_active", true).order("full_name"),
-    supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", session.userId).is("read_at", null),
-    supabase.from("approvals").select("id", { count: "exact", head: true }).eq("approver_id", session.userId).eq("status", "pending"),
+    supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", user.id).is("read_at", null),
+    supabase.from("approvals").select("id", { count: "exact", head: true }).eq("approver_id", user.id).eq("status", "pending"),
     supabase.rpc("my_unread_counts"),
     supabase.rpc("effective_screens"),
     supabase.rpc("is_platform_admin"),

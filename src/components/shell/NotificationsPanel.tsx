@@ -132,8 +132,9 @@ export function NotificationsPanel({ open, onClose }: { open: boolean; onClose: 
     await createClient().from("notifications").update({ snoozed_until: until }).eq("id", n.id);
     announceNotificationsChanged();
   }
-  async function openItem(n: Notification) {
-    await markRead(n);
+  function openItem(n: Notification) {
+    // Navigate at once; the read marker is saved in the background.
+    void markRead(n);
     onClose();
     if (n.link) router.push(n.link);
   }

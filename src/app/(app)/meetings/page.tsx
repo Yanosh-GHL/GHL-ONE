@@ -8,7 +8,10 @@ type Search = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || "";
 
 export default async function MeetingsPage({ searchParams }: { searchParams: Promise<Search> }) {
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const sp = await searchParams;
   const supabase = await createClient();
   const since = new Date(new Date().getTime() - 90 * 86400_000).toISOString();
@@ -16,6 +19,7 @@ export default async function MeetingsPage({ searchParams }: { searchParams: Pro
     supabase.from("meetings").select("*").gte("starts_at", since).order("starts_at", { ascending: false }).limit(300),
     supabase.from("projects").select("id,name").eq("archived", false).order("name"),
   ]);
+  await sessionCheck; // redirects if the account may not use the app
   const ids = (meetings || []).map((m) => m.id);
   const roomIds = [...new Set((meetings || []).map((m) => m.live_room_id).filter((x): x is string => !!x))];
   const [{ data: parts }, { data: actions }, { data: rooms }] = ids.length

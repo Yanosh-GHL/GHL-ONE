@@ -65,9 +65,14 @@ export function AuditLog() {
   React.useEffect(() => {
     let alive = true;
     const t = setTimeout(async () => {
-      let query = createClient()
+      const supabase = createClient();
+      // No embed of the actor: 0044 dropped audit_logs' foreign key to profiles (an audit record
+      // outlives the person in it), so `profiles!audit_logs_actor_id_fkey` failed and this list
+      // was always empty. The actor's name is stamped on the row as `actor_label`; avatars are
+      // looked up separately for the people who still exist.
+      let query = supabase
         .from("audit_logs")
-        .select("id,action,entity_type,entity_id,summary,created_at,old_value,new_value,project_id,task_id,actor:profiles!audit_logs_actor_id_fkey(id,full_name,avatar_url)", { count: "exact" })
+        .select("id,action,entity_type,entity_id,summary,created_at,old_value,new_value,project_id,task_id,actor_id,actor_label", { count: "exact" })
         .order("created_at", { ascending: false })
         .range(page * PAGE, page * PAGE + PAGE - 1);
       if (action) query = query.like("action", `${action}.%`);
@@ -75,7 +80,20 @@ export function AuditLog() {
       if (q.trim()) query = query.ilike("summary", `%${q.trim().replace(/[%_]/g, " ")}%`);
       const { data, count } = await query;
       if (!alive) return;
-      setLoaded({ key, rows: (data || []) as unknown as Row[], total: count ?? null });
+      const raw = data || [];
+      const ids = [...new Set(raw.map((r) => r.actor_id).filter((v): v is string => !!v))];
+      const people = new Map<string, { full_name: string; avatar_url: string | null }>();
+      if (ids.length) {
+        const { data: ps } = await supabase.from("profiles").select("id,full_name,avatar_url").in("id", ids);
+        for (const p of ps || []) people.set(p.id, p);
+        if (!alive) return;
+      }
+      const rows: Row[] = raw.map(({ actor_id, actor_label, ...r }) => {
+        const p = actor_id ? people.get(actor_id) : undefined;
+        const name = p?.full_name || actor_label;
+        return { ...r, actor: actor_id && name ? { id: actor_id, full_name: name, avatar_url: p?.avatar_url ?? null } : null };
+      });
+      setLoaded({ key, rows, total: count ?? null });
     }, q ? 220 : 0);
     return () => { alive = false; clearTimeout(t); };
   }, [page, action, entity, q, tick, key]);

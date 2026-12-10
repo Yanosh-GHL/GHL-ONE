@@ -6,10 +6,14 @@ import { DIRECTORY_SELECT, type DirectoryPerson } from "@/components/people/type
 export const metadata = { title: "People" };
 
 export default async function PeoplePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const sp = await searchParams;
   const supabase = await createClient();
   const { data } = await supabase.from("profiles").select(DIRECTORY_SELECT).eq("is_active", true).order("full_name");
+  await sessionCheck; // redirects if the account may not use the app
   return (
     <Directory
       people={(data || []) as DirectoryPerson[]}

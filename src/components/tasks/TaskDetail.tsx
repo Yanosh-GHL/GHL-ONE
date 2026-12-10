@@ -114,8 +114,18 @@ export function TaskDetail({ data }: { data: TaskDetailData }) {
    * `.select("id")` makes the database say what it actually changed. No rows back means the write
    * was refused, and the person is told so instead of being shown a change that did not happen.
    */
+  // Field edits used to reload the whole page (layout + this page's 16 queries) after every single
+  // change. The saved row now comes back from the write itself, so the fields are exact without a
+  // reload; the reload is only for the history/activity panels, and a run of edits shares one.
+  const refreshTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const refreshSoon = React.useCallback(() => {
+    if (refreshTimer.current) clearTimeout(refreshTimer.current);
+    refreshTimer.current = setTimeout(() => { refreshTimer.current = null; router.refresh(); }, 1200);
+  }, [router]);
+  React.useEffect(() => () => { if (refreshTimer.current) clearTimeout(refreshTimer.current); }, []);
+
   async function update(patch: Partial<Task>, msg?: string, denial?: string) {
-    const { data: changed, error } = await supabase.from("tasks").update(patch).eq("id", task.id).select("id");
+    const { data: changed, error } = await supabase.from("tasks").update(patch).eq("id", task.id).select("*");
     if (error) {
       toast.push(error.message, "danger");
       return false;
@@ -124,9 +134,10 @@ export function TaskDetail({ data }: { data: TaskDetailData }) {
       toast.push(denial || "You are not allowed to change this task.", "danger");
       return false;
     }
-    setTask((t) => ({ ...t, ...patch }));
+    // The row as stored, including anything a trigger set (completed_at, stage, revision count…).
+    setTask((t) => ({ ...t, ...patch, ...(changed[0] as Task) }));
     if (msg) toast.push(msg, "success");
-    router.refresh();
+    refreshSoon();
     return true;
   }
 
@@ -582,10 +593,10 @@ export function TaskDetail({ data }: { data: TaskDetailData }) {
               Requires approval before completion
             </label>
             <div className="grid grid-cols-2 gap-3">
-              <SideField label="Start"><Input type="date" value={task.start_date || ""} onChange={(e) => update({ start_date: e.target.value || null })} /></SideField>
-              <SideField label="Due"><Input type="datetime-local" value={task.due_date ? toLocalInput(task.due_date) : ""} onChange={(e) => update({ due_date: e.target.value ? new Date(e.target.value).toISOString() : null }, "Deadline updated")} /></SideField>
-              <SideField label="Estimated h"><Input type="number" step="0.5" min={0} value={task.estimated_hours ?? ""} onChange={(e) => update({ estimated_hours: e.target.value === "" ? null : Number(e.target.value) })} /></SideField>
-              <SideField label="Actual h"><Input type="number" step="0.5" min={0} value={task.actual_hours ?? ""} onChange={(e) => update({ actual_hours: e.target.value === "" ? null : Number(e.target.value) })} /></SideField>
+              <SideField label="Start"><DraftInput type="date" value={task.start_date || ""} onCommit={(v) => update({ start_date: v || null })} /></SideField>
+              <SideField label="Due"><DraftInput type="datetime-local" value={task.due_date ? toLocalInput(task.due_date) : ""} onCommit={(v) => update({ due_date: v ? new Date(v).toISOString() : null }, "Deadline updated")} /></SideField>
+              <SideField label="Estimated h"><DraftInput type="number" step="0.5" min={0} value={task.estimated_hours == null ? "" : String(task.estimated_hours)} onCommit={(v) => update({ estimated_hours: v === "" ? null : Number(v) })} /></SideField>
+              <SideField label="Actual h"><DraftInput type="number" step="0.5" min={0} value={task.actual_hours == null ? "" : String(task.actual_hours)} onCommit={(v) => update({ actual_hours: v === "" ? null : Number(v) })} /></SideField>
             </div>
             <RecurrenceControl value={recurrence} done={done} onChange={(r) => update({ recurrence: r }, r ? `Repeats: ${describeRecurrence(r).toLowerCase()}` : "Repeat turned off")} />
             <SideField label="Project"><ProjectPicker value={task.project_id} onChange={(v) => update({ project_id: v || null }, "Project updated")} /></SideField>
@@ -723,6 +734,28 @@ function DepList({ title, items, onRemove, empty }: { title: string; items: { id
         </ul>
       )}
     </div>
+  );
+}
+
+/**
+ * An input that saves when you leave it (or press Enter), not on every keystroke. Typing "12" into
+ * an hours box used to send two writes and two page reloads, and a reload landing mid-typing could
+ * overwrite what was being typed. While focused it keeps its own draft; otherwise it shows the value.
+ */
+function DraftInput({ value, onCommit, ...rest }: Omit<React.ComponentProps<typeof Input>, "value" | "onChange" | "onBlur"> & { value: string; onCommit: (v: string) => void }) {
+  const [draft, setDraft] = React.useState<string | null>(null);
+  const commit = () => {
+    if (draft !== null && draft !== value) onCommit(draft);
+    setDraft(null);
+  };
+  return (
+    <Input
+      {...rest}
+      value={draft ?? value}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); if (e.key === "Escape") { setDraft(null); (e.target as HTMLInputElement).blur(); } }}
+    />
   );
 }
 

@@ -278,9 +278,10 @@ export function NotificationToaster() {
     await createClient().from("notifications").update({ read_at: new Date().toISOString() }).eq("id", n.id);
     announceNotificationsChanged();
   }
-  async function open(n: Notification) {
+  function open(n: Notification) {
     dismiss(n.id);
-    await markRead(n);
+    // Navigate at once; the read marker is saved in the background.
+    void markRead(n);
     if (n.link) router.push(n.link);
   }
   async function snooze(n: Notification, minutes: number) {

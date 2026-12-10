@@ -9,13 +9,17 @@ type Search = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || "";
 
 export default async function ApprovalsPage({ searchParams }: { searchParams: Promise<Search> }) {
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const sp = await searchParams;
   const supabase = await createClient();
   const [{ data: approvals }, { data: projects }] = await Promise.all([
     supabase.from("approvals").select("*").order("created_at", { ascending: false }).limit(400),
     supabase.from("projects").select("id,name").eq("archived", false).order("name"),
   ]);
+  await sessionCheck; // redirects if the account may not use the app
   const type = one(sp.type);
   return (
     <ApprovalsClient

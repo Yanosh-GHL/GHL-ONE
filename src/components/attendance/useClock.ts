@@ -18,6 +18,7 @@ export function useClock() {
   const [events, setEvents] = React.useState<AttendanceEvent[] | null>(null);
   const [now, setNow] = React.useState(() => Date.now());
   const [busy, setBusy] = React.useState(false);
+  const ownActionUntil = React.useRef(0);
 
   const reload = React.useCallback(async () => {
     const { from, to } = istDayRange(istDay());
@@ -37,7 +38,8 @@ export function useClock() {
     const supabase = createClient();
     const ch = supabase
       .channel(`clock-${profile.id}-${Math.random().toString(36).slice(2, 8)}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "attendance_events", filter: `user_id=eq.${profile.id}` }, () => { reload(); })
+      // Our own clock action already reloads; skip the echo of that same insert (see act()).
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "attendance_events", filter: `user_id=eq.${profile.id}` }, () => { if (Date.now() > ownActionUntil.current) reload(); })
       .subscribe();
     const tick = setInterval(() => setNow(Date.now()), 60_000);
     const onVis = () => { if (document.visibilityState === "visible") { setNow(Date.now()); reload(); } };
@@ -55,6 +57,10 @@ export function useClock() {
 
   const act = React.useCallback(async (input: ClockActionInput): Promise<ClockActionResult> => {
     setBusy(true);
+    // A clock action reloads the day itself below; the realtime INSERT it causes would load it a
+    // second time. Ignore that echo for a few seconds (a later change still arrives, and the
+    // visibility re-read covers anything that slips through).
+    ownActionUntil.current = Date.now() + 4000;
     try {
       let location: { lat: number; lng: number; accuracy: number } | null = null;
       if (input.kind === "clock_in" && input.shareLocation && typeof navigator !== "undefined" && navigator.geolocation) {

@@ -21,12 +21,16 @@ export default async function PlatformCompanyPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const { id } = await params;
   const sp = await searchParams;
   const supabase = await createClient();
 
   const [{ data: isPlatformAdmin }, { data: platformRole }] = await Promise.all([supabase.rpc("is_platform_admin"), supabase.rpc("platform_role")]);
+  await sessionCheck; // redirects if the account may not use the app
   // Platform owners only (platform_super_admin) — the owners decide who may do what (2026-09-23).
   if (!isPlatformAdmin || platformRole !== "platform_super_admin") notFound();
   if (!UUID.test(id)) notFound();

@@ -11,11 +11,15 @@ import { fmtDuration } from "@/lib/live/types";
 export const metadata = { title: "Recording" };
 
 export default async function RecordingPage({ params }: { params: Promise<{ id: string }> }) {
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const { id } = await params;
   const supabase = await createClient();
 
   const { data: recording } = await supabase.from("live_recordings").select("*").eq("id", id).maybeSingle();
+  await sessionCheck; // redirects if the account may not use the app
   if (!recording) notFound();
 
   /*

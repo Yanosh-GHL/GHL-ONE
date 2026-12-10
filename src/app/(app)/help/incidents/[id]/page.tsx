@@ -16,10 +16,14 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function IncidentPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const supabase = await createClient();
 
   const { data: incident } = await supabase.from("incidents").select("*").eq("id", id).maybeSingle();
+  await sessionCheck; // redirects if the account may not use the app
   if (!incident) notFound();
 
   const [{ data: channel }, { data: task }, { data: followUp }] = await Promise.all([

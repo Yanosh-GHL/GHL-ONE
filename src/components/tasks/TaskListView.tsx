@@ -115,8 +115,19 @@ export function TaskListView<T extends TaskLite>({ tasks, projects, defaults, sh
     /*
       Same rule as TaskDetail.update(): RLS refuses an UPDATE by matching zero rows, not by
       raising, so `error` alone cannot tell a refusal from a success. `.select("id")` makes the
-      database report what it actually changed, and the card is only moved once it has.
+      database report what it actually changed.
+
+      The card moves as soon as it is dropped (it used to snap back to its old column for the
+      length of the round trip), and is put straight back — with the reason — the moment the
+      database refuses or fails. A refusal is never left on screen to revert later by itself.
     */
+    const previous = overrides[taskId];
+    const restore = () => setOverrides((o) => {
+      const next = { ...o };
+      if (previous) next[taskId] = previous; else delete next[taskId];
+      return next;
+    });
+    setOverrides((o) => ({ ...o, [taskId]: { ...(o[taskId] || {}), status, ...(leavingWait ? { waiting_on: "none", waiting_on_user_id: null } : {}) } as Partial<T> }));
     const supabase = createClient();
     const { data: changed, error } = await supabase
       .from("tasks")
@@ -124,14 +135,15 @@ export function TaskListView<T extends TaskLite>({ tasks, projects, defaults, sh
       .eq("id", taskId)
       .select("id");
     if (error) {
+      restore();
       toast.push(error.message, "danger");
       return;
     }
     if (!changed || changed.length === 0) {
+      restore();
       toast.push("You are not authorized to change the status of this task.", "danger");
       return;
     }
-    setOverrides((o) => ({ ...o, [taskId]: { ...(o[taskId] || {}), status, ...(leavingWait ? { waiting_on: "none", waiting_on_user_id: null } : {}) } as Partial<T> }));
     toast.push(`Moved to ${STATUS_LABEL[status]}`, "success");
     router.refresh();
   }

@@ -8,10 +8,14 @@ import { summariseProjects } from "@/components/projects/summarise";
 export default async function DepartmentPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ tab?: string }> }) {
   const { slug } = await params;
   const { tab } = await searchParams;
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const supabase = await createClient();
 
   const { data: dept } = await supabase.from("departments").select("*").eq("slug", slug).maybeSingle();
+  await sessionCheck; // redirects if the account may not use the app
   if (!dept) notFound();
 
   const [{ data: health }, { data: members }, { data: tasks }, { data: projects }, { data: channel }, { data: files }, { data: workload }, { data: handoffs }, { data: services }, { data: requests }, { data: openChannels }] = await Promise.all([

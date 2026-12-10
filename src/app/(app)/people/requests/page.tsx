@@ -10,11 +10,15 @@ export const metadata = { title: "Account requests" };
  * department head sees the requests for their department and nothing else.
  */
 export default async function AccountRequestsPage() {
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const supabase = await createClient();
   const [{ data: rows }, { data: may }] = await Promise.all([
     supabase.rpc("pending_accounts"),
     supabase.rpc("can_approve_accounts"),
   ]);
+  await sessionCheck; // redirects if the account may not use the app
   return <AccountRequests initial={(rows || []) as unknown as PendingAccount[]} may={!!may} />;
 }

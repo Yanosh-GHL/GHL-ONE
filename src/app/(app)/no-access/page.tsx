@@ -18,10 +18,14 @@ import { ScreenAccessRequest } from "@/components/access/ScreenAccessRequest";
  *     with no way to fulfil it. The page says so plainly and points at the person who can.
  */
 export default async function NoAccessPage({ searchParams }: { searchParams: Promise<{ screen?: string; from?: string }> }) {
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const { screen: key, from } = await searchParams;
   const supabase = await createClient();
   const { data } = await supabase.rpc("effective_screens");
+  await sessionCheck; // redirects if the account may not use the app
   const screen = ((data || []) as Screen[]).find((s) => s.key === key);
   const label = screen?.label || key || "this screen";
   const source = screen?.source;

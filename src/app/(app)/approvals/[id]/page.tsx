@@ -4,10 +4,14 @@ import { createClient } from "@/lib/supabase/server";
 import { ApprovalDetail } from "@/components/approvals/ApprovalDetail";
 
 export default async function ApprovalPage({ params }: { params: Promise<{ id: string }> }) {
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const { id } = await params;
   const supabase = await createClient();
   const { data: approval } = await supabase.from("approvals").select("*").eq("id", id).maybeSingle();
+  await sessionCheck; // redirects if the account may not use the app
   if (!approval) notFound();
 
   const [{ data: events }, { data: task }, { data: project }, { data: file }] = await Promise.all([

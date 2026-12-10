@@ -226,10 +226,20 @@ export function Conversation({
   const awayNote = !isDm || !other || otherOnline ? null : otherDnd ? "Do not disturb · they'll see this when they're back" : inQuietHours(quietHours, nowMin) ? "Outside working hours · they'll see this in the morning" : null;
 
   /* ---------------------------------------------------------- mark read */
-  const markRead = React.useCallback(() => {
-    // Also clears this channel's notifications and stamps receipts as seen (0075) - so tell the bell.
+  // Also clears this channel's notifications and stamps receipts as seen (0075) - so tell the bell.
+  // Coalesced: in a busy room this ran for every incoming message, and each run set off a badge
+  // recount across the shell. A burst of messages now marks the room read once, 600 ms later;
+  // anything still pending is flushed when the conversation closes so nothing is left unread.
+  const markReadTimer = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const flushRead = React.useCallback(() => {
+    if (markReadTimer.current) { clearTimeout(markReadTimer.current); markReadTimer.current = null; }
     createClient().rpc("mark_channel_read", { c: channel.id }).then(() => announceNotificationsChanged());
   }, [channel.id]);
+  const markRead = React.useCallback(() => {
+    if (markReadTimer.current) return;
+    markReadTimer.current = setTimeout(flushRead, 600);
+  }, [flushRead]);
+  React.useEffect(() => () => { if (markReadTimer.current) flushRead(); }, [flushRead]);
 
   /* ----------------------------------------------------------- receipts */
   React.useEffect(() => {

@@ -13,7 +13,10 @@ type Search = { view?: string; status?: string; department?: string; owner?: str
 
 export default async function ProjectsPage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const supabase = await createClient();
 
   const { data: projects } = await supabase
@@ -21,6 +24,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
     .select("id,name,description,status,priority,classification,department_id,owner_id,due_date,start_date,client_name,tags,archived,updated_at")
     .eq("archived", sp.archived === "1")
     .order("updated_at", { ascending: false });
+  await sessionCheck; // redirects if the account may not use the app
   const ids = (projects || []).map((p) => p.id);
 
   const [{ data: tasks }, { data: members }] = ids.length

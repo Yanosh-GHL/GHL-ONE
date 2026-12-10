@@ -12,7 +12,8 @@ import { navFor, filterNav } from "./nav";
 import { CommandPalette } from "./CommandPalette";
 import { NotificationsPanel, NOTIFICATIONS_CHANGED } from "./NotificationsPanel";
 import { QuickCapture } from "./QuickCapture";
-import { BuddyPanel, useBuddy } from "@/components/ai";
+import dynamic from "next/dynamic";
+import { useBuddy } from "@/components/ai/buddyStore";
 import { LiveProvider } from "@/components/live/LiveProvider";
 import { CollaborateMenu } from "@/components/live/CollaborateMenu";
 import { CollaborateButton } from "@/components/live/CollaborateButton";
@@ -26,6 +27,14 @@ import { BreakGlassBanner } from "@/components/platform/BreakGlassDialog";
 import { PushRegistrar } from "@/components/notifications/PushOptIn";
 import { NotificationToaster } from "@/components/notifications/NotificationToaster";
 import { InstallAppMenuItem, InstallPrompt } from "@/components/shell/InstallApp";
+
+/*
+  The Buddy panel (≈2,500 lines with its composer, history and message renderer) starts closed, yet
+  it was imported and mounted on every page — and even closed it checked /api/ai/status and looked
+  up the title of whatever task or project was on screen. It is now loaded the first time it is
+  opened and stays mounted afterwards, so a conversation survives closing and reopening the panel.
+*/
+const BuddyPanel = dynamic(() => import("@/components/ai/BuddyPanel").then((m) => m.BuddyPanel), { ssr: false });
 
 export type Counts = { inbox: number; approvals: number; chat: number };
 
@@ -125,6 +134,9 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
   const [askOpen, setAskOpen] = React.useState(false);
   const closeAsk = React.useCallback(() => setAskOpen(false), []);
   const { open: buddyOpen } = useBuddy();
+  const [buddyMounted, setBuddyMounted] = React.useState(false);
+  // Mount the panel the first time it is asked for (adjusting state during render, no effect needed).
+  if (!buddyMounted && (askOpen || buddyOpen)) setBuddyMounted(true);
   const [counts, setCounts] = React.useState<Counts>(initialCounts);
   const sections = React.useMemo(() => filterNav(navFor(profile.role, { platformAdmin, platformOwner, permissions }), screens), [profile.role, screens, platformAdmin, platformOwner, permissions]);
   const dept = departments.find((d) => d.id === profile.department_id);
@@ -245,10 +257,21 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
     };
   }, [titleUnread]);
 
-  // Realtime badge counts
+  // Realtime badge counts.
+  // One chat message used to set off several recounts in a row (the message itself, then the
+  // read-marker, membership and notification updates it causes), and each recount is three
+  // requests. Events are now coalesced: a burst produces one recount, 400 ms after it settles.
+  // The presence is read through a ref so a status change does not tear down and rebuild the channel.
+  const presenceRef = React.useRef(profile.presence);
+  React.useEffect(() => { presenceRef.current = profile.presence; }, [profile.presence]);
   React.useEffect(() => {
     const supabase = createClient();
-    const refresh = async () => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => { timer = null; void recount(); }, 400);
+    };
+    const recount = async () => {
       const [{ count: inbox }, { count: approvals }, { data: unread }] = await Promise.all([
         supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", profile.id).is("read_at", null).or(`snoozed_until.is.null,snoozed_until.lt.${new Date().toISOString()}`),
         supabase.from("approvals").select("id", { count: "exact", head: true }).eq("approver_id", profile.id).eq("status", "pending"),
@@ -258,10 +281,12 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
     };
     const ch = supabase
       .channel("shell-counts")
-      .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${profile.id}` }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "channel_members", filter: `user_id=eq.${profile.id}` }, refresh)
-      .on("postgres_changes", { event: "*", schema: "public", table: "approvals" }, refresh);
+      .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${profile.id}` }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages" }, schedule)
+      .on("postgres_changes", { event: "*", schema: "public", table: "channel_members", filter: `user_id=eq.${profile.id}` }, schedule)
+      // Only approvals addressed to this person can change their badge. (One reassigned away
+      // from them is caught by the recount on focus and on NOTIFICATIONS_CHANGED below.)
+      .on("postgres_changes", { event: "*", schema: "public", table: "approvals", filter: `approver_id=eq.${profile.id}` }, schedule);
     // RLS on realtime is evaluated with the token present when the channel joins — subscribe with it.
     let cancelled = false;
     supabase.auth.getSession().then(({ data }) => {
@@ -270,22 +295,23 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
       ch.subscribe();
     });
     // Belt and braces: re-count when the app marks something read, and when the tab comes back.
-    const onChanged = () => void refresh();
+    const onChanged = schedule;
     window.addEventListener(NOTIFICATIONS_CHANGED, onChanged);
     window.addEventListener("focus", onChanged);
     // presence heartbeat
     // Only ever lift "offline" back to "available". Writing the session's presence back on every load
     // could overwrite a newer status (Do Not Disturb, or "in a meeting" set by joining a call).
-    supabase.from("profiles").update({ last_seen_at: new Date().toISOString(), ...(profile.presence === "offline" ? { presence: "available" as const } : {}) }).eq("id", profile.id).then(() => {});
+    supabase.from("profiles").update({ last_seen_at: new Date().toISOString(), ...(presenceRef.current === "offline" ? { presence: "available" as const } : {}) }).eq("id", profile.id).then(() => {});
     const hb = setInterval(() => supabase.from("profiles").update({ last_seen_at: new Date().toISOString() }).eq("id", profile.id).then(() => {}), 120000);
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
       supabase.removeChannel(ch);
       clearInterval(hb);
       window.removeEventListener(NOTIFICATIONS_CHANGED, onChanged);
       window.removeEventListener("focus", onChanged);
     };
-  }, [profile.id, profile.presence]);
+  }, [profile.id]);
 
   /**
    * The nav contains nested paths (`/wiki` and `/wiki/questions`, `/platform` and `/platform/access`).
@@ -553,7 +579,7 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onCapture={() => { setPaletteOpen(false); setCaptureOpen(true); }} onAsk={() => { setPaletteOpen(false); setAskOpen(true); }} />
       <NotificationsPanel open={notifOpen} onClose={() => setNotifOpen(false)} />
       <QuickCapture open={captureOpen} onClose={() => setCaptureOpen(false)} />
-      <BuddyPanel open={askOpen} onClose={closeAsk} />
+      {buddyMounted && <BuddyPanel open={askOpen} onClose={closeAsk} />}
       <LiveProvider />
       <CollaborateMenu />
       {/* Registers /sw.js and keeps this device's push row pointed at the active workspace. Never prompts. */}

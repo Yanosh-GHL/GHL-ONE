@@ -8,12 +8,16 @@ type Search = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || "";
 
 export default async function AnnouncementsPage({ searchParams }: { searchParams: Promise<Search> }) {
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const sp = await searchParams;
   const supabase = await createClient();
   const [{ data: announcements }, { data: acks }] = await Promise.all([
     supabase.from("announcements").select("*").order("pinned", { ascending: false }).order("published_at", { ascending: false }).limit(200),
     supabase.from("announcement_acks").select("announcement_id,user_id,acked_at").limit(5000),
   ]);
+  await sessionCheck; // redirects if the account may not use the app
   return <AnnouncementsClient announcements={announcements || []} acks={acks || []} openNew={one(sp.new) === "1"} />;
 }

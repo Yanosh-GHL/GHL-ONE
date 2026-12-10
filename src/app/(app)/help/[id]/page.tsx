@@ -16,10 +16,14 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function HelpRequestPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const supabase = await createClient();
 
   const { data: request } = await supabase.from("help_requests").select("*").eq("id", id).maybeSingle();
+  await sessionCheck; // redirects if the account may not use the app
   if (!request) notFound();
 
   const [{ data: service }, { data: task }, { data: project }, { data: channel }, { data: activity }] = await Promise.all([

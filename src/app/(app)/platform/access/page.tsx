@@ -18,7 +18,10 @@ export const metadata = { title: "Access Control" };
  * that is the platform owner's authority over them.
  */
 export default async function AccessControlPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const sp = await searchParams;
   const supabase = await createClient();
 
@@ -45,6 +48,7 @@ export default async function AccessControlPage({ searchParams }: { searchParams
     supabase.rpc("has_perm", { p_perm: "roles.assign" }),
     supabase.rpc("has_perm", { p_perm: "access_control.manage" }),
   ]);
+  await sessionCheck; // redirects if the account may not use the app
   // Platform owners only. Company security administrators used to reach this studio through
   // security.manage / access_control.view; the owners now decide who has access to what, alone.
   // (The capability flags below still gate each control, and Postgres re-checks every write.)

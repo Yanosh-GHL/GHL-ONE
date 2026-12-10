@@ -209,7 +209,20 @@ function RoleTab({ person, canHr, canSecurity }: { person: HrPerson; canHr: bool
       sb.from("system_roles").select("*").order("is_system", { ascending: false }).order("name"),
       sb.from("user_roles").select("*, system_role:system_roles(*)").eq("user_id", person.id),
       sb.from("permission_overrides").select("*").eq("user_id", person.id),
-      Promise.all(PERMISSION_KEYS.map(async (p) => { const { data: ok } = await sb.rpc("has_perm", { p_perm: p.key, p_user: person.id }); return [p.key, !!ok] as const; })),
+      // One effective_permissions call answers every key (it is has_perm per key, in the database)
+      // instead of ~40 separate RPCs. It is gated by can_review_access, which is narrower than a
+      // bare has_perm call, so any key it does not answer still falls back to has_perm — the
+      // result is the same for every viewer, just cheaper for the ones it can answer.
+      (async () => {
+        const { data: eff } = await sb.rpc("effective_permissions", { p_user: person.id });
+        const known = new Map<string, boolean>();
+        if (Array.isArray(eff)) for (const r of eff as { key?: string; allowed?: boolean }[]) if (r?.key) known.set(r.key, !!r.allowed);
+        return Promise.all(PERMISSION_KEYS.map(async (p) => {
+          if (known.has(p.key)) return [p.key, known.get(p.key)!] as const;
+          const { data: ok } = await sb.rpc("has_perm", { p_perm: p.key, p_user: person.id });
+          return [p.key, !!ok] as const;
+        }));
+      })(),
     ]);
     return { roles: (roles || []) as SystemRoleRow[], mine: (mine || []) as unknown as UserRoleJoined[], overrides: (ov || []) as Tables<"permission_overrides">[], perms: Object.fromEntries(permRows) };
   }, person.id);

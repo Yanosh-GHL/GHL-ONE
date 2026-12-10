@@ -7,7 +7,10 @@ import type { TaskRowData } from "@/components/tasks/TaskBits";
 export default async function PersonPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { id } = await params;
   const sp = await searchParams;
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const supabase = await createClient();
   const today = new Date().toISOString().slice(0, 10);
 
@@ -16,6 +19,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
     .select("*, manager:manager_id(id,full_name,avatar_url,designation), department:departments!profiles_department_id_fkey(id,name,color), team:teams!profiles_team_id_fkey(id,name)")
     .eq("id", id)
     .maybeSingle();
+  await sessionCheck; // redirects if the account may not use the app
   if (!person) notFound();
 
   const [{ data: tasks }, { data: memberships }, { data: reports }, { data: leaves }] = await Promise.all([

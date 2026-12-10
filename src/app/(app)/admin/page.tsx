@@ -87,6 +87,51 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const orgId = session.profile.org_id || "";
   const empty = <T,>(v: T) => Promise.resolve({ data: v, count: null as number | null });
 
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || null;
+
+  // Load only what the open tab shows. Every tab's data used to be fetched on every visit (about
+  // thirty queries, including the heavy company_now and collaboration_map RPCs), which is why the
+  // console took 2-3 s whichever tab was open. Tab badges and the governance strip still load
+  // every time — they are the small lists and head counts below that are not gated by need().
+  const requested = isAdminTab(sp.tab) ? sp.tab : null;
+  const tab: AdminTab = requested && can(requested) ? requested : can("now") ? "now" : "people";
+  const need = (...t: AdminTab[]) => t.includes(tab) && t.some((x) => can(x));
+
+  // People Operations and the Phase 5 slices are loaded only for the tab being shown, with the
+  // caller's RLS-scoped client. They start now, alongside the main batch below, instead of after it.
+  const hrP: Promise<HrData | null> = (tab === "hr" && can("hr")) || (tab === "workflows" && can("workflows")) ? loadHrData(supabase, tab === "hr") : Promise.resolve(null);
+  const slicesP = (async (): Promise<OrgControlSlices> => {
+    // Phase 5 slices — each only when its tab is shown.
+    const slices: OrgControlSlices = { systemRoles: null, screens: null, structure: null, responsibilities: null, review: one(sp.review) };
+    if (tab === "roles") {
+      const [{ data: systemRoles }, { data: userRoles }, { data: roleDefaults }, { data: screens }] = await Promise.all([
+        supabase.from("system_roles").select("*").order("is_system", { ascending: false }).order("name"),
+        supabase.from("user_roles").select("*").order("created_at", { ascending: false }),
+        supabase.from("role_defaults").select("*"),
+        supabase.from("screens").select("*").order("position"),
+      ]);
+      slices.systemRoles = { systemRoles: systemRoles || [], userRoles: userRoles || [], roleDefaults: roleDefaults || [], screens: screens || [] };
+    } else if (tab === "screens") {
+      const [{ data: screens }, { data: rules }, { data: systemRoles }, { data: navLayouts }] = await Promise.all([
+        supabase.from("screens").select("*").order("position"),
+        supabase.from("screen_rules").select("*"),
+        supabase.from("system_roles").select("*").order("name"),
+        supabase.from("nav_layouts").select("*"),
+      ]);
+      slices.screens = { screens: screens || [], rules: rules || [], systemRoles: systemRoles || [], navLayouts: navLayouts || [] };
+    } else if (tab === "structure") {
+      const { data: structure } = await supabase.from("profiles").select(STRUCTURE_SELECT).order("full_name");
+      slices.structure = (structure || []) as StructurePerson[];
+    } else if (tab === "responsibilities") {
+      const [{ data: rows }, { data: knowledge }] = await Promise.all([
+        supabase.from("responsibilities").select("*").order("name"),
+        supabase.from("ai_knowledge").select("id,title").eq("status", "approved").order("title").limit(300),
+      ]);
+      slices.responsibilities = { rows: rows || [], knowledge: knowledge || [] };
+    }
+    return slices;
+  })();
+
   const [
     { data: people }, { data: invites }, { data: departments }, { data: teams }, { data: org }, { data: projectTemplates }, { data: taskTemplates }, { data: escalationRules }, { data: integrations }, { data: channels },
     { data: isPrimary }, { data: companyNow }, { data: collab }, { data: accessRequests }, { data: accessGrants }, { data: adminRoles }, { data: adminAssignments }, { data: featureFlags },
@@ -97,25 +142,25 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     can("invites") ? supabase.from("invites").select("*, inviter:profiles!invites_invited_by_fkey(id,full_name,avatar_url)").order("created_at", { ascending: false }) : empty([] as InviteItem[]),
     supabase.from("departments").select("*").order("position").order("name"),
     supabase.from("teams").select("*").order("name"),
-    can("organization") && orgId ? supabase.from("organizations").select("*").eq("id", orgId).maybeSingle() : empty(null as Tables<"organizations"> | null),
-    can("templates") ? supabase.from("project_templates").select("*").order("name") : empty([] as Tables<"project_templates">[]),
-    can("templates") ? supabase.from("task_templates").select("*").order("name") : empty([] as Tables<"task_templates">[]),
-    can("escalation") ? supabase.from("escalation_rules").select("*").order("position").order("created_at") : empty([] as Tables<"escalation_rules">[]),
-    can("integrations") ? supabase.from("integrations").select("*").order("provider").order("name") : empty([] as Tables<"integrations">[]),
-    can("integrations") ? supabase.from("channels").select("id,name,slug,type").in("type", ["company", "department", "group", "announcement"]).order("type").order("name") : empty([] as { id: string; name: string; slug: string | null; type: string }[]),
+    (tab === "organization" || tab === "roles") && can("organization") && orgId ? supabase.from("organizations").select("*").eq("id", orgId).maybeSingle() : empty(null as Tables<"organizations"> | null),
+    need("templates") ? supabase.from("project_templates").select("*").order("name") : empty([] as Tables<"project_templates">[]),
+    need("templates") ? supabase.from("task_templates").select("*").order("name") : empty([] as Tables<"task_templates">[]),
+    need("escalation") ? supabase.from("escalation_rules").select("*").order("position").order("created_at") : empty([] as Tables<"escalation_rules">[]),
+    need("integrations") ? supabase.from("integrations").select("*").order("provider").order("name") : empty([] as Tables<"integrations">[]),
+    need("integrations") ? supabase.from("channels").select("id,name,slug,type").in("type", ["company", "department", "group", "announcement"]).order("type").order("name") : empty([] as { id: string; name: string; slug: string | null; type: string }[]),
     // control plane
     supabase.rpc("is_primary_admin"),
-    can("now") ? supabase.rpc("company_now") : empty(null),
-    can("now") ? supabase.rpc("collaboration_map") : empty([] as CollabRow[]),
+    need("now") ? supabase.rpc("company_now") : empty(null),
+    need("now") ? supabase.rpc("collaboration_map") : empty([] as CollabRow[]),
     can("access") ? supabase.from("access_requests").select("*").order("created_at", { ascending: false }).limit(300) : empty([] as AccessRequestRow[]),
-    can("access") ? supabase.from("access_grants").select("*").is("revoked_at", null).order("expires_at", { ascending: true, nullsFirst: false }).limit(300) : empty([] as AccessGrantRow[]),
-    can("roles") ? supabase.from("admin_roles").select("*").order("is_system", { ascending: false }).order("name") : empty([] as AdminRoleRow[]),
-    can("roles") ? supabase.from("admin_assignments").select("*").order("created_at", { ascending: false }) : empty([] as AdminAssignmentRow[]),
-    can("features") ? supabase.from("feature_flags").select("*").order("feature") : empty([] as FeatureFlagRow[]),
-    can("security") ? supabase.from("security_events").select("*").order("created_at", { ascending: false }).limit(200) : empty([] as SecurityEventRow[]),
-    can("security") ? supabase.from("audit_logs").select("id,action,entity_type,entity_id,summary,actor_id,created_at,new_value").or("action.like.security.*,action.like.access.*").order("created_at", { ascending: false }).limit(200) : empty([] as SecurityAuditRow[]),
-    can("security") ? supabase.from("profiles").select("id,full_name,email,avatar_url,role,designation,last_seen_at,department_id,joined_at").eq("is_external", true).eq("is_active", true).order("last_seen_at", { ascending: false, nullsFirst: false }) : empty([] as GuestRow[]),
-    can("security") ? supabase.from("access_grants").select("*").is("revoked_at", null).not("expires_at", "is", null).gt("expires_at", nowIso).lte("expires_at", in7d).order("expires_at") : empty([] as ExpiringGrant[]),
+    need("access") ? supabase.from("access_grants").select("*").is("revoked_at", null).order("expires_at", { ascending: true, nullsFirst: false }).limit(300) : empty([] as AccessGrantRow[]),
+    need("roles") ? supabase.from("admin_roles").select("*").order("is_system", { ascending: false }).order("name") : empty([] as AdminRoleRow[]),
+    need("roles") ? supabase.from("admin_assignments").select("*").order("created_at", { ascending: false }) : empty([] as AdminAssignmentRow[]),
+    need("features") ? supabase.from("feature_flags").select("*").order("feature") : empty([] as FeatureFlagRow[]),
+    need("security") ? supabase.from("security_events").select("*").order("created_at", { ascending: false }).limit(200) : empty([] as SecurityEventRow[]),
+    need("security") ? supabase.from("audit_logs").select("id,action,entity_type,entity_id,summary,actor_id,created_at,new_value").or("action.like.security.*,action.like.access.*").order("created_at", { ascending: false }).limit(200) : empty([] as SecurityAuditRow[]),
+    need("security") ? supabase.from("profiles").select("id,full_name,email,avatar_url,role,designation,last_seen_at,department_id,joined_at").eq("is_external", true).eq("is_active", true).order("last_seen_at", { ascending: false, nullsFirst: false }) : empty([] as GuestRow[]),
+    need("security") ? supabase.from("access_grants").select("*").is("revoked_at", null).not("expires_at", "is", null).gt("expires_at", nowIso).lte("expires_at", in7d).order("expires_at") : empty([] as ExpiringGrant[]),
     // governance strip (RLS-scoped counts)
     supabase.from("access_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
     supabase.from("access_requests").select("id", { count: "exact", head: true }).eq("status", "pending").eq("risk", "high"),
@@ -162,41 +207,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     expiringGrants: expiringRows.map(withLabel),
   };
 
-  const requested = isAdminTab(sp.tab) ? sp.tab : null;
-  const tab: AdminTab = requested && can(requested) ? requested : can("now") ? "now" : "people";
-  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) || null;
 
-  // People Operations — loaded only for the tab that is being shown, with the caller's RLS-scoped client.
-  const hr: HrData | null = (tab === "hr" && can("hr")) || (tab === "workflows" && can("workflows")) ? await loadHrData(supabase, tab === "hr") : null;
-
-  // Phase 5 slices — each only when its tab is shown.
-  const slices: OrgControlSlices = { systemRoles: null, screens: null, structure: null, responsibilities: null, review: one(sp.review) };
-  if (tab === "roles") {
-    const [{ data: systemRoles }, { data: userRoles }, { data: roleDefaults }, { data: screens }] = await Promise.all([
-      supabase.from("system_roles").select("*").order("is_system", { ascending: false }).order("name"),
-      supabase.from("user_roles").select("*").order("created_at", { ascending: false }),
-      supabase.from("role_defaults").select("*"),
-      supabase.from("screens").select("*").order("position"),
-    ]);
-    slices.systemRoles = { systemRoles: systemRoles || [], userRoles: userRoles || [], roleDefaults: roleDefaults || [], screens: screens || [] };
-  } else if (tab === "screens") {
-    const [{ data: screens }, { data: rules }, { data: systemRoles }, { data: navLayouts }] = await Promise.all([
-      supabase.from("screens").select("*").order("position"),
-      supabase.from("screen_rules").select("*"),
-      supabase.from("system_roles").select("*").order("name"),
-      supabase.from("nav_layouts").select("*"),
-    ]);
-    slices.screens = { screens: screens || [], rules: rules || [], systemRoles: systemRoles || [], navLayouts: navLayouts || [] };
-  } else if (tab === "structure") {
-    const { data: structure } = await supabase.from("profiles").select(STRUCTURE_SELECT).order("full_name");
-    slices.structure = (structure || []) as StructurePerson[];
-  } else if (tab === "responsibilities") {
-    const [{ data: rows }, { data: knowledge }] = await Promise.all([
-      supabase.from("responsibilities").select("*").order("name"),
-      supabase.from("ai_knowledge").select("id,title").eq("status", "approved").order("title").limit(300),
-    ]);
-    slices.responsibilities = { rows: rows || [], knowledge: knowledge || [] };
-  }
+  const [hr, slices] = await Promise.all([hrP, slicesP]);
 
   return (
     <AdminShell

@@ -13,10 +13,14 @@ export const metadata = { title: "Onboard a company" };
  * nine steps and be rejected at the end.
  */
 export default async function NewCompanyPage() {
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const supabase = await createClient();
 
   const [{ data: isPlatformAdmin }, { data: platformRole }] = await Promise.all([supabase.rpc("is_platform_admin"), supabase.rpc("platform_role")]);
+  await sessionCheck; // redirects if the account may not use the app
   // Platform owners only (platform_super_admin) — the owners decide who may do what (2026-09-23).
   if (!isPlatformAdmin || platformRole !== "platform_super_admin") notFound();
 

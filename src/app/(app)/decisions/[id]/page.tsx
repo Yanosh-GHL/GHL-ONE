@@ -4,10 +4,14 @@ import { createClient } from "@/lib/supabase/server";
 import { DecisionDetail } from "@/components/decisions/DecisionDetail";
 
 export default async function DecisionPage({ params }: { params: Promise<{ id: string }> }) {
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const { id } = await params;
   const supabase = await createClient();
   const { data: decision } = await supabase.from("decisions").select("*").eq("id", id).maybeSingle();
+  await sessionCheck; // redirects if the account may not use the app
   if (!decision) notFound();
 
   const [{ data: project }, { data: meeting }, { data: tasks }] = await Promise.all([

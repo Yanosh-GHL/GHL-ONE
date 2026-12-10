@@ -17,10 +17,14 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function LiveDocPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!UUID_RE.test(id)) notFound();
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const supabase = await createClient();
 
   const { data: doc } = await supabase.from("live_docs").select("*").eq("id", id).maybeSingle();
+  await sessionCheck; // redirects if the account may not use the app
   if (!doc) notFound();
 
   const { data: comments } = await supabase.from("live_doc_comments").select("*").eq("doc_id", id).order("created_at", { ascending: true }).limit(300);

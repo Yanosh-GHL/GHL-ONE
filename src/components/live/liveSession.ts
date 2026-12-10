@@ -18,7 +18,9 @@
  * would keep their audio alive; `useLiveKit` keeps the old connect-on-mount / leave-on-unmount path.
  */
 import * as React from "react";
-import { ConnectionState, type Room } from "livekit-client";
+// Types only: this module is reached from the shell on every page, and a value import would pull
+// all of livekit-client into every page's bundle.
+import type { ConnectionState, Room } from "livekit-client";
 import { leaveRoom, type TokenResponse } from "@/lib/live/client";
 import { setActiveRoom } from "./liveStore";
 
@@ -57,7 +59,7 @@ export function getLiveSession() {
 
 /** True while the underlying room is still usable (adoptable by a freshly mounted page). */
 export function isSessionLive(s: LiveSession | null): s is LiveSession {
-  return !!s && s.room.state !== ConnectionState.Disconnected;
+  return !!s && s.room.state !== ("disconnected" as ConnectionState) /* ConnectionState.Disconnected */;
 }
 
 /* ------------------------------------------------------------------ tab close */

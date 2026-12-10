@@ -6,9 +6,13 @@ import { NewProjectForm, type TemplateLite } from "@/components/projects/NewProj
 export const metadata = { title: "New project" };
 
 export default async function NewProjectPage() {
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const supabase = await createClient();
   const { data: templates } = await supabase.from("project_templates").select("id,key,name,description,department_slug,tasks,milestones").order("name");
+  await sessionCheck; // redirects if the account may not use the app
   return (
     <div className="page page-narrow">
       <PageHeader eyebrow="Projects" title="New project" subtitle="Start from a template and the tasks, dependencies and milestones are created for you." />

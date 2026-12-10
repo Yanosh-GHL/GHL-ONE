@@ -4,10 +4,14 @@ import { createClient } from "@/lib/supabase/server";
 import { MeetingRoom } from "@/components/meetings/MeetingRoom";
 
 export default async function MeetingPage({ params }: { params: Promise<{ id: string }> }) {
-  await getSession();
+  // The session check runs alongside this page's first query instead of before it (it was one
+  // extra round trip on every navigation); it is still awaited before anything is rendered.
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const { id } = await params;
   const supabase = await createClient();
   const { data: meeting } = await supabase.from("meetings").select("*").eq("id", id).maybeSingle();
+  await sessionCheck; // redirects if the account may not use the app
   if (!meeting) notFound();
 
   const [{ data: parts }, { data: actions }, { data: tasks }, { data: decisions }, { data: files }, { data: project }, { data: previous }, { data: room }] = await Promise.all([
