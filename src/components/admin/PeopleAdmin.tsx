@@ -3,11 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { UserCheck, UserX, Pencil, Check, ExternalLink, Search } from "lucide-react";
+import { UserCheck, UserX, Pencil, Check, ExternalLink, Search, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar, Button, Card, CardHeader, EmptyState, Field, Input, Modal, Pill, Select, useToast } from "@/components/ui";
 import { DepartmentPicker, PersonPicker } from "@/components/pickers";
-import { useSession } from "@/components/providers/SessionProvider";
+import { useSession, usePermissions } from "@/components/providers/SessionProvider";
+import { DeleteUserModal } from "./people/DeleteUserModal";
 import { cn, fmtDate, isAdminRole, ROLE_LABEL, type RoleLevel, type Profile } from "@/lib/utils";
 import { RolePill } from "@/components/people/PeopleBits";
 
@@ -23,6 +24,9 @@ export function PeopleAdmin({ people }: { people: AdminPerson[] }) {
   const [q, setQ] = React.useState("");
   const [editing, setEditing] = React.useState<AdminPerson | null>(null);
   const [activating, setActivating] = React.useState<AdminPerson | null>(null);
+  const [deleting, setDeleting] = React.useState<string | null>(null);
+  // A courtesy only: user_removal_check / the two RPCs re-check every rule in Postgres.
+  const canDelete = usePermissions().hasAny(["people.delete", "people.erase"]);
 
   const pending = people.filter((p) => !p.is_active);
   const active = people.filter((p) => p.is_active);
@@ -61,6 +65,7 @@ export function PeopleAdmin({ people }: { people: AdminPerson[] }) {
                   <div className="text-xs text-muted truncate">{p.email} · signed up {fmtDate(p.created_at)}</div>
                 </div>
                 {admin ? <Button size="sm" variant="primary" onClick={() => setActivating(p)}><UserCheck size={14} /> Activate</Button> : <Pill tone="tone-warn">Needs an admin</Pill>}
+                {canDelete && <Button size="sm" variant="ghost" onClick={() => setDeleting(p.id)} aria-label={`Delete ${p.full_name}`}><Trash2 size={13} /></Button>}
               </div>
             ))}
           </div>
@@ -110,6 +115,9 @@ export function PeopleAdmin({ people }: { people: AdminPerson[] }) {
                     </td>
                     <td className="px-3 py-2 text-right whitespace-nowrap">
                       <Button size="sm" variant="ghost" onClick={() => setEditing(p)}><Pencil size={13} /> Edit</Button>
+                      {canDelete && p.id !== profile.id && (
+                        <Button size="sm" variant="ghost" className="text-danger" onClick={() => setDeleting(p.id)}><Trash2 size={13} /> Delete</Button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -121,6 +129,7 @@ export function PeopleAdmin({ people }: { people: AdminPerson[] }) {
 
       <EditPersonModal person={editing} onClose={() => setEditing(null)} people={people} />
       <ActivateModal person={activating} onClose={() => setActivating(null)} />
+      <DeleteUserModal userId={deleting} onClose={() => setDeleting(null)} />
     </div>
   );
 }

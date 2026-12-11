@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button, Pill, useToast } from "@/components/ui";
 import { useSession } from "@/components/providers/SessionProvider";
 import { cn } from "@/lib/utils";
+import { clearScreenCache } from "@/lib/screens";
 import { rpcError, STATUS_LABEL, STATUS_TONE, type Workspace } from "@/components/platform/lib";
 
 /**
@@ -90,6 +91,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
       toast.push(rpcError(error.message), "danger");
       return;
     }
+    clearScreenCache();
     setOpen(false);
     setPending(null);
     setReason("");

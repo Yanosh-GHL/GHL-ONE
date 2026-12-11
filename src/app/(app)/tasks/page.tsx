@@ -9,10 +9,11 @@ type Search = { status?: string; priority?: string; assignee?: string; project?:
 
 export default async function TasksPage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
-  const { profile } = await getSession();
   const supabase = await createClient();
 
-  const [{ data: tasks }, { data: subtasks }, { data: projects }] = await Promise.all([
+  // The session check runs alongside the queries instead of before them (one round trip, not two).
+  const [{ profile }, { data: tasks }, { data: subtasks }, { data: projects }] = await Promise.all([
+    getSession(),
     supabase
       .from("tasks")
       .select("id,title,status,priority,due_date,start_date,assignee_id,owner_id,waiting_on,waiting_on_user_id,project_id,department_id,tags,created_at,parent_id,milestone_id,project:projects(id,name)")

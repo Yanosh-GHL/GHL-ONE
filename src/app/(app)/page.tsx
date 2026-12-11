@@ -1,4 +1,5 @@
-import { getSession } from "@/lib/session";
+import { redirect } from "next/navigation";
+import { getAuthUser, getSession } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import { isManagerPlus, isAdminRole } from "@/lib/utils";
 import { HomeEmployee } from "@/components/home/HomeEmployee";
@@ -6,14 +7,18 @@ import { HomeManager } from "@/components/home/HomeManager";
 import { HomeExecutive } from "@/components/home/HomeExecutive";
 
 export default async function HomePage() {
-  const { userId, profile } = await getSession();
+  // The shared queries need only the user id from the token, so they run alongside the session
+  // check; only the role-specific block has to wait for the profile (it decides which block runs).
+  const user = await getAuthUser();
+  if (!user) redirect("/login");
+  const userId = user.id;
   const supabase = await createClient();
   const now = new Date();
   const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
   const in7 = new Date(now.getTime() + 7 * 86400000).toISOString();
 
   // Shared personal data
-  const [{ data: myTasks }, { data: approvals }, { data: meetings }, { data: announcements }, { data: unread }, { data: waitingOnMe }, { data: memberships }] = await Promise.all([
+  const [{ profile }, [{ data: myTasks }, { data: approvals }, { data: meetings }, { data: announcements }, { data: unread }, { data: waitingOnMe }, { data: memberships }]] = await Promise.all([getSession(), Promise.all([
     supabase
       .from("tasks")
       .select("id,title,status,priority,due_date,assignee_id,waiting_on,waiting_on_user_id,project_id,project:projects(id,name)")
@@ -28,7 +33,7 @@ export default async function HomePage() {
     supabase.rpc("my_unread_counts"),
     supabase.from("tasks").select("id,title,status,priority,due_date,assignee_id,waiting_on,waiting_on_user_id,project_id,project:projects(id,name)").eq("waiting_on_user_id", userId).not("status", "in", "(done,cancelled)").limit(20),
     supabase.from("project_members").select("project:projects(id,name,status,due_date,progress,owner_id)").eq("user_id", userId),
-  ]);
+  ])]);
 
   const unreadTotal = (unread || []).reduce((a, r) => a + Number(r.unread || 0), 0);
   const myProjects = (memberships || []).map((m) => m.project).filter(Boolean) as { id: string; name: string; status: string; due_date: string | null; progress: number; owner_id: string | null }[];

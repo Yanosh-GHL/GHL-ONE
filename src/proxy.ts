@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { matchScreen, type Screen } from "@/lib/screens";
+import { SCREEN_COOKIE, TTL_MS, packScreens, unpackScreens } from "@/lib/screenCache";
 
 // `/live/guest/<token>` is an external-guest capability link: the token itself is the
 // credential (validated by `live_guest_lookup`), so the page and the token endpoint must be
@@ -63,8 +64,16 @@ export async function proxy(request: NextRequest) {
 
   // Screen governance — server-side, never only hidden menu items. Precedence lives in effective_screens().
   if (user && !isPublic && !pathname.startsWith("/api/") && pathname !== "/no-access") {
-    const { data } = await supabase.rpc("effective_screens");
-    const screens = (data || []) as Screen[];
+    // A signed, 60-second copy of the answer saves one database round trip (~170 ms to Seoul) on
+    // every navigation and refresh. Anything doubtful falls through to Postgres. See screenCache.ts.
+    const uid = String(user.sub);
+    let screens = await unpackScreens(request.cookies.get(SCREEN_COOKIE)?.value, uid);
+    let fresh: string | null = null;
+    if (!screens) {
+      const { data } = await supabase.rpc("effective_screens");
+      screens = (data || []) as Screen[];
+      fresh = await packScreens(uid, screens);
+    }
     const screen = matchScreen(screens, pathname);
     if (screen && !screen.allowed) {
       await supabase.rpc("log_access_event", { p_kind: "denied", p_type: "screen", p_id: null, p_path: pathname, p_details: { screen: screen.key, source: screen.source } });
@@ -74,6 +83,11 @@ export async function proxy(request: NextRequest) {
       url.searchParams.set("screen", screen.key);
       url.searchParams.set("from", pathname);
       return NextResponse.redirect(url);
+    }
+    if (fresh) {
+      // Not httpOnly on purpose: the workspace switcher clears it, since the answer depends on the
+      // company. The signature, not secrecy, is what stops it being edited.
+      response.cookies.set(SCREEN_COOKIE, fresh, { path: "/", sameSite: "lax", secure: request.nextUrl.protocol === "https:", maxAge: Math.ceil(TTL_MS / 1000) });
     }
   }
   return response;

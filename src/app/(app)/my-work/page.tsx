@@ -1,12 +1,19 @@
 import type { Metadata } from "next";
-import { getSession } from "@/lib/session";
+import { redirect } from "next/navigation";
+import { getAuthUser, getSession } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import { MyWorkView } from "@/components/home/MyWorkView";
 
 export const metadata: Metadata = { title: "My Work" };
 
 export default async function MyWorkPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const [{ userId }, sp] = await Promise.all([getSession(), searchParams]);
+  // Queries need only the user id from the token, so they run alongside the session check
+  // instead of after it (one round trip instead of two).
+  const [user, sp] = await Promise.all([getAuthUser(), searchParams]);
+  if (!user) redirect("/login");
+  const userId = user.id;
+  const sessionCheck = getSession();
+  sessionCheck.catch(() => {});
   const supabase = await createClient();
   const now = new Date();
   const in7 = new Date(now.getTime() + 7 * 86400000).toISOString();
@@ -31,6 +38,7 @@ export default async function MyWorkPage({ searchParams }: { searchParams: Promi
     supabase.from("project_members").select("project:projects(id,name,status,due_date,progress,department_id,owner_id)").eq("user_id", userId),
     supabase.from("meetings").select("id,title,starts_at,ends_at,project_id").gte("starts_at", new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString()).lte("starts_at", in7).is("cancelled_at", null).order("starts_at").limit(20),
   ]);
+  await sessionCheck; // redirects if the account may not use the app
 
   return (
     <MyWorkView

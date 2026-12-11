@@ -16,6 +16,7 @@ import { FeatureMatrix } from "./FeatureMatrix";
 import { OnboardingChecklist } from "./OnboardingChecklist";
 import { UsagePanel } from "./UsagePanel";
 import { IsolationReport } from "./IsolationReport";
+import { clearScreenCache } from "@/lib/screens";
 import {
   canChangeStatus, countdown, fmtMb, fmtNum, isFuture, LIFECYCLE_ACTIONS, rpcError, setupScore, SETUP_LABEL,
   STATUS_HINT, STATUS_LABEL, STATUS_TONE, type CompanyDetail,
@@ -47,6 +48,7 @@ export function CompanyView({ detail, platformRole, created }: { detail: Company
       toast.push(rpcError(error.message), "danger");
       return;
     }
+    clearScreenCache();
     toast.push(`You are now in ${c.name}`, "success");
     router.push("/");
     router.refresh();

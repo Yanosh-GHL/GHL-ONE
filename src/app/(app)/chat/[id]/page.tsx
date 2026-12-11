@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
@@ -20,24 +21,31 @@ function toPerson(p: unknown): PersonLite | null {
   };
 }
 
+/** One read of the channel per request, shared by the tab title and the page (it was read twice). */
+const loadChannel = cache(async (id: string) => {
+  const supabase = await createClient();
+  const { data } = await supabase.from("channels").select("*").eq("id", id).maybeSingle();
+  return data;
+});
+
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!UUID_RE.test(id)) return { title: "Chat" };
-  const supabase = await createClient();
-  const { data } = await supabase.from("channels").select("name,type").eq("id", id).maybeSingle();
+  const data = await loadChannel(id);
   return { title: data ? (data.type === "dm" ? data.name : `#${data.name}`) : "Chat" };
 }
 
 export default async function ChannelPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ m?: string }> }) {
   const [{ id }, { m: focus }] = await Promise.all([params, searchParams]);
   if (!UUID_RE.test(id)) notFound();
-  const session = await getSession();
   const supabase = await createClient();
 
-  const { data: channel } = await supabase.from("channels").select("*").eq("id", id).maybeSingle();
-  if (!channel) notFound();
-
-  const [{ data: memberRows }, { data: msgRows }, { data: pinnedRows }] = await Promise.all([
+  // Everything here needs only the channel id, so it runs as ONE round trip instead of three in a
+  // row (session, then channel, then the rest). RLS decides what comes back either way; a channel
+  // the viewer cannot see returns no row and the page 404s exactly as before.
+  const [session, channel, { data: memberRows }, { data: msgRows }, { data: pinnedRows }] = await Promise.all([
+    getSession(),
+    loadChannel(id),
     supabase.from("channel_members").select("*, profiles!channel_members_user_id_fkey(id,full_name,avatar_url,presence,designation)").eq("channel_id", id).order("joined_at"),
     supabase
       .from("messages")
@@ -48,6 +56,7 @@ export default async function ChannelPage({ params, searchParams }: { params: Pr
       .limit(INITIAL_PAGE),
     supabase.from("messages").select("*, message_reactions(message_id,user_id,emoji)").eq("channel_id", id).eq("is_pinned", true).is("deleted_at", null).order("created_at", { ascending: false }).limit(50),
   ]);
+  if (!channel) notFound();
 
   const members: ChannelMember[] = (memberRows || []).map((r) => ({
     channel_id: r.channel_id,

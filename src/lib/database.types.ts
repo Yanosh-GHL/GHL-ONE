@@ -14523,6 +14523,16 @@ export type Database = {
         Args: { p_room: string; p_summary?: string }
         Returns: undefined
       }
+      erase_user: {
+        Args: {
+          p_confirm_name?: string
+          p_override_retention?: boolean
+          p_reason?: string
+          p_transfer_to?: string
+          p_user: string
+        }
+        Returns: Json
+      }
       escalate_help_requests: { Args: never; Returns: number }
       escalate_requests: { Args: never; Returns: number }
       eval_condition: { Args: { cond: Json; ctx: Json }; Returns: boolean }
@@ -15101,6 +15111,10 @@ export type Database = {
         }
         Returns: Json
       }
+      remove_user_keep_records: {
+        Args: { p_reason?: string; p_transfer_to?: string; p_user: string }
+        Returns: Json
+      }
       remove_push_subscription: {
         Args: { p_endpoint: string }
         Returns: number
@@ -15493,6 +15507,7 @@ export type Database = {
         Args: { p_kind: string; p_message: string }
         Returns: string
       }
+      user_removal_check: { Args: { p_user: string }; Returns: Json }
       verify_ai_action: {
         Args: { p_action: string; p_entity: string; p_id: string }
         Returns: Json

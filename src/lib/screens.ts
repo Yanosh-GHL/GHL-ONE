@@ -43,3 +43,12 @@ export function isPathAllowed(screens: Screen[] | undefined, pathname: string): 
 
 /** `effective_screens.source` when the company's plan does not include the module (schema 0053). */
 export const FEATURE_DISABLED = "feature_disabled";
+
+/**
+ * Forget the route guard's cached screen list (`src/lib/screenCache.ts`). Call it before
+ * refreshing after anything that changes which company the viewer is in: the cached answer
+ * belongs to the company it was computed for.
+ */
+export function clearScreenCache() {
+  if (typeof document !== "undefined") document.cookie = "ghl_scr=; Max-Age=0; path=/; SameSite=Lax";
+}

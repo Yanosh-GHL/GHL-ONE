@@ -23,11 +23,14 @@ export default async function LiveDocPage({ params }: { params: Promise<{ id: st
   sessionCheck.catch(() => {});
   const supabase = await createClient();
 
-  const { data: doc } = await supabase.from("live_docs").select("*").eq("id", id).maybeSingle();
+  // The comments need only the document id, so they load alongside the document (RLS returns none
+  // for a document the viewer cannot open, and the page 404s exactly as before).
+  const [{ data: doc }, { data: comments }] = await Promise.all([
+    supabase.from("live_docs").select("*").eq("id", id).maybeSingle(),
+    supabase.from("live_doc_comments").select("*").eq("doc_id", id).order("created_at", { ascending: true }).limit(300),
+  ]);
   await sessionCheck; // redirects if the account may not use the app
   if (!doc) notFound();
-
-  const { data: comments } = await supabase.from("live_doc_comments").select("*").eq("doc_id", id).order("created_at", { ascending: true }).limit(300);
 
   return <LiveDocEditor doc={doc as unknown as LiveDoc} initialComments={(comments || []) as unknown as DocComment[]} />;
 }
