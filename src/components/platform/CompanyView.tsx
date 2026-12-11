@@ -5,10 +5,10 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Activity, ArrowLeft, BadgeCheck, Building2, CheckCircle2, ChevronRight, Circle, Crown, ExternalLink, KeyRound, ListChecks, LogIn,
-  ScrollText, Settings2, ShieldAlert, ShieldCheck, Sliders, TriangleAlert, Users,
+  ScrollText, Settings2, ShieldAlert, ShieldCheck, Sliders, TriangleAlert, Users, MailPlus, UserCog, Copy, X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { Avatar, Button, Card, EmptyState, Field, Modal, Pill, Progress, Tabs, Textarea, useToast } from "@/components/ui";
+import { Avatar, Button, Card, EmptyState, Field, Input, Modal, Pill, Progress, Select, Tabs, Textarea, useCanAutoFocus, useToast } from "@/components/ui";
 import { cn, fmtDate, humanize } from "@/lib/utils";
 import { BreakGlassBanner, BreakGlassDialog } from "./BreakGlassDialog";
 import { CompanyConfig } from "./CompanyConfig";
@@ -19,7 +19,7 @@ import { IsolationReport } from "./IsolationReport";
 import { clearScreenCache } from "@/lib/screens";
 import {
   canChangeStatus, countdown, fmtMb, fmtNum, isFuture, LIFECYCLE_ACTIONS, rpcError, setupScore, SETUP_LABEL,
-  STATUS_HINT, STATUS_LABEL, STATUS_TONE, type CompanyDetail,
+  STATUS_HINT, STATUS_LABEL, STATUS_TONE, type AdminInvite, type CompanyAdmin, type CompanyDetail,
 } from "./lib";
 
 type Tab = "overview" | "admins" | "departments" | "usage" | "features" | "security" | "onboarding" | "audit" | "configuration";
@@ -201,27 +201,7 @@ export function CompanyView({ detail, platformRole, created }: { detail: Company
         </div>
       )}
 
-      {tab === "admins" && (
-        <Card className="min-w-0">
-          {detail.admins.length === 0 ? (
-            <EmptyState icon={<Crown size={20} />} title="No administrator" hint="This company cannot run itself. Invite a super admin before it goes live." />
-          ) : (
-            <div className="divide-y">
-              {detail.admins.map((a) => (
-                <div key={a.id} className="flex items-center gap-2.5 px-[var(--s4)] py-2.5 min-w-0">
-                  <Avatar name={a.name} size={32} />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium truncate">{a.name || "—"}</div>
-                    <div className="text-[11px] text-muted truncate">{a.email}</div>
-                  </div>
-                  <Pill tone={a.role === "super_admin" ? "tone-brand" : "tone-neutral"}>{humanize(a.role)}</Pill>
-                  <span className="text-[11px] text-muted hidden sm:block w-[110px] text-right shrink-0">{a.last_seen_at ? `Seen ${fmtDate(a.last_seen_at, true)}` : "Never signed in"}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </Card>
-      )}
+      {tab === "admins" && <AdminsPanel orgId={c.id} orgName={c.name} admins={detail.admins} departments={detail.departments} />}
 
       {tab === "departments" && (
         <Card className="min-w-0">
@@ -417,6 +397,221 @@ function LifecycleDialog({ orgId, companyName, status, onClose }: { orgId: strin
       {activating && (
         <div className="mt-[var(--s3)] text-[11px] text-muted">Activation is refused by the database while any go-live blocker remains.</div>
       )}
+    </Modal>
+  );
+}
+
+/* ------------------------------------------------------------------ Admins */
+
+/**
+ * Who runs this company, and the way to appoint them (0082). Two routes, both owner-only and both
+ * re-checked in the database: invite a new e-mail as the company's administrator (they sign up and
+ * arrive with Super Admin level AND the company's Company Super Admin role), or make somebody who
+ * already belongs to this company its administrator. A person from another company cannot be made
+ * admin here — inside a company their level and roles come from their own home company, so they need
+ * their own account in this one. No e-mail is sent: the owner shares the sign-up steps.
+ */
+function AdminsPanel({ orgId, orgName, admins, departments }: { orgId: string; orgName: string; admins: CompanyAdmin[]; departments: { id: string; name: string }[] }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [invites, setInvites] = React.useState<AdminInvite[] | null>(null);
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [tick, setTick] = React.useState(0);
+  const [mode, setMode] = React.useState<null | "invite" | "make">(null);
+  const [cancelling, setCancelling] = React.useState<AdminInvite | null>(null);
+
+  React.useEffect(() => {
+    let alive = true;
+    createClient().rpc("platform_company_admin_invites", { p_org: orgId }).then(({ data, error }) => {
+      if (!alive) return;
+      setLoadError(error ? rpcError(error.message) : null);
+      setInvites(error ? [] : ((data as AdminInvite[] | null) || []));
+    });
+    return () => { alive = false; };
+  }, [orgId, tick]);
+
+  function changed() {
+    setTick((t) => t + 1);
+    router.refresh(); // the admins list and go-live blockers come from the server
+  }
+
+  async function copySteps(email: string) {
+    const text = `You have been appointed administrator of ${orgName} on GHL ONE.\n\n1. Open ${window.location.origin}/login and choose "Create an account".\n2. Sign up with this e-mail address: ${email}\n3. Click the confirmation link that arrives by e-mail.\n\nYour administrator access is ready as soon as you sign in.`;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.push("Sign-up steps copied — paste them into a message to them", "success");
+    } catch {
+      toast.push("Could not copy. Ask them to sign up at /login with " + email, "danger");
+    }
+  }
+
+  const deptName = (id: string | null) => departments.find((d) => d.id === id)?.name;
+  const pending = invites || [];
+  const empty = admins.length === 0 && pending.length === 0;
+
+  return (
+    <Card className="min-w-0">
+      <div className="flex items-start justify-between gap-3 flex-wrap px-[var(--s4)] pt-[var(--s4)] pb-3 border-b">
+        <div className="min-w-0">
+          <div className="h3">Administrators</div>
+          <div className="text-xs text-muted mt-0.5">The people who run {orgName}. Each gets Super Admin level and the company&apos;s Company Super Admin role.</div>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          <Button size="sm" variant="secondary" onClick={() => setMode("make")}><UserCog size={14} /> Make existing member admin</Button>
+          <Button size="sm" variant="primary" onClick={() => setMode("invite")}><MailPlus size={14} /> Invite admin</Button>
+        </div>
+      </div>
+
+      {loadError && <div className="px-[var(--s4)] py-2 text-xs text-danger">Pending invites could not be loaded: {loadError}</div>}
+
+      {empty ? (
+        <EmptyState
+          icon={<Crown size={20} />}
+          title="No administrator"
+          hint="This company cannot run itself. Invite a super admin before it goes live."
+          action={<Button size="sm" variant="primary" onClick={() => setMode("invite")}><MailPlus size={14} /> Invite admin</Button>}
+        />
+      ) : (
+        <div className="divide-y">
+          {admins.map((a) => (
+            <div key={a.id} className="flex items-center gap-2.5 px-[var(--s4)] py-2.5 min-w-0">
+              <Avatar name={a.name} size={32} />
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium truncate">{a.name || "—"}</div>
+                <div className="text-[11px] text-muted truncate">{a.email}</div>
+              </div>
+              <Pill tone={a.role === "super_admin" ? "tone-brand" : "tone-neutral"}>{humanize(a.role)}</Pill>
+              <span className="text-[11px] text-muted hidden sm:block w-[110px] text-right shrink-0">{a.last_seen_at ? `Seen ${fmtDate(a.last_seen_at, true)}` : "Never signed in"}</span>
+            </div>
+          ))}
+          {pending.map((i) => (
+            <div key={i.id} className="flex items-center gap-2.5 px-[var(--s4)] py-2.5 min-w-0 flex-wrap sm:flex-nowrap">
+              <Avatar name={i.name || i.email} size={32} />
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium truncate">{i.name || i.email}</div>
+                <div className="text-[11px] text-muted truncate">
+                  {i.email}{deptName(i.department_id) ? ` · ${deptName(i.department_id)}` : ""} · invited {fmtDate(i.created_at)}{i.invited_by ? ` by ${i.invited_by}` : ""}
+                </div>
+              </div>
+              <Pill tone="tone-warn">Invited — not signed up</Pill>
+              <div className="flex items-center gap-1 shrink-0">
+                <Button size="sm" variant="ghost" onClick={() => copySteps(i.email)} title="Copy the sign-up steps to send them"><Copy size={14} /> Sign-up steps</Button>
+                <Button size="sm" variant="ghost" onClick={() => setCancelling(i)} title="Cancel this invite"><X size={14} /></Button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {mode === "invite" && <InviteAdminModal orgId={orgId} orgName={orgName} departments={departments} onClose={() => setMode(null)} onDone={(email) => { setMode(null); changed(); void copySteps(email); }} />}
+      {mode === "make" && <MakeAdminModal orgId={orgId} orgName={orgName} onClose={() => setMode(null)} onDone={() => { setMode(null); changed(); }} />}
+      {cancelling && <CancelInviteModal invite={cancelling} onClose={() => setCancelling(null)} onDone={() => { setCancelling(null); changed(); }} />}
+    </Card>
+  );
+}
+
+function InviteAdminModal({ orgId, orgName, departments, onClose, onDone }: { orgId: string; orgName: string; departments: { id: string; name: string }[]; onClose: () => void; onDone: (email: string) => void }) {
+  const toast = useToast();
+  const autoFocus = useCanAutoFocus();
+  const [email, setEmail] = React.useState("");
+  const [name, setName] = React.useState("");
+  const [phone, setPhone] = React.useState("");
+  const [dept, setDept] = React.useState(departments.find((d) => /management/i.test(d.name))?.id || "");
+  const [reason, setReason] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const validEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
+  const ok = validEmail && reason.trim().length >= 8;
+
+  async function submit() {
+    setBusy(true);
+    const { error } = await createClient().rpc("platform_invite_company_admin", {
+      p_org: orgId, p_email: email.trim(), p_name: name.trim() || undefined, p_phone: phone.trim() || undefined,
+      p_department: dept || undefined, p_reason: reason.trim(),
+    });
+    setBusy(false);
+    if (error) return toast.push(rpcError(error.message), "danger");
+    toast.push(`${email.trim()} invited as administrator of ${orgName}`, "success");
+    onDone(email.trim().toLowerCase());
+  }
+
+  return (
+    <Modal open onClose={onClose} title={`Invite an administrator for ${orgName}`}
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={!ok} onClick={submit}><MailPlus size={14} /> Invite admin</Button></>}>
+      <div className="space-y-3">
+        <div className="text-xs text-muted">When this e-mail signs up, the account opens straight into {orgName} as <b>Super Admin</b> with the <b>Company Super Admin</b> role. No e-mail is sent automatically — the sign-up steps are copied for you to send.</div>
+        <Field label="Work e-mail" hint="Their own address. Someone who already has a GHL ONE account in another company needs a different address for this one." error={email && !validEmail ? "Enter a valid e-mail address" : null}>
+          <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" autoFocus={autoFocus} />
+        </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Full name"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
+          <Field label="Phone"><Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 …" /></Field>
+        </div>
+        <Field label="Department">
+          <Select value={dept} onChange={(e) => setDept(e.target.value)}>
+            <option value="">No department yet</option>
+            {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </Select>
+        </Field>
+        <Field label="Reason" hint="Recorded in the platform audit log. At least 8 characters.">
+          <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. Appointing the company's first administrator" />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+function MakeAdminModal({ orgId, orgName, onClose, onDone }: { orgId: string; orgName: string; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const autoFocus = useCanAutoFocus();
+  const [email, setEmail] = React.useState("");
+  const [reason, setReason] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+  const ok = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) && reason.trim().length >= 8;
+
+  async function submit() {
+    setBusy(true);
+    const { error } = await createClient().rpc("platform_make_company_admin", { p_org: orgId, p_email: email.trim(), p_reason: reason.trim() });
+    setBusy(false);
+    if (error) return toast.push(rpcError(error.message), "danger");
+    toast.push(`${email.trim()} is now an administrator of ${orgName}`, "success");
+    onDone();
+  }
+
+  return (
+    <Modal open onClose={onClose} title={`Make a member of ${orgName} its administrator`}
+      footer={<><Button variant="ghost" onClick={onClose}>Cancel</Button><Button variant="primary" loading={busy} disabled={!ok} onClick={submit}><UserCog size={14} /> Make admin</Button></>}>
+      <div className="space-y-3">
+        <div className="text-xs text-muted">For somebody whose account is already in {orgName}. They become <b>Super Admin</b> and receive the <b>Company Super Admin</b> role, and are notified. People from another company need their own account here — use Invite admin with a different e-mail.</div>
+        <Field label="Their e-mail"><Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" autoFocus={autoFocus} /></Field>
+        <Field label="Reason" hint="Recorded in the platform audit log. At least 8 characters.">
+          <Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+      </div>
+    </Modal>
+  );
+}
+
+function CancelInviteModal({ invite, onClose, onDone }: { invite: AdminInvite; onClose: () => void; onDone: () => void }) {
+  const toast = useToast();
+  const [reason, setReason] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+
+  async function submit() {
+    setBusy(true);
+    const { error } = await createClient().rpc("platform_cancel_company_admin_invite", { p_invite: invite.id, p_reason: reason.trim() });
+    setBusy(false);
+    if (error) return toast.push(rpcError(error.message), "danger");
+    toast.push(`Invite for ${invite.email} cancelled`, "success");
+    onDone();
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Cancel administrator invite"
+      footer={<><Button variant="ghost" onClick={onClose}>Keep it</Button><Button variant="danger" loading={busy} disabled={reason.trim().length < 8} onClick={submit}>Cancel invite</Button></>}>
+      <div className="space-y-3">
+        <div className="text-sm">{invite.email} will no longer become an administrator when they sign up. If they have not signed up yet, they will not be able to join this company with that address.</div>
+        <Field label="Reason" hint="At least 8 characters."><Textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
+      </div>
     </Modal>
   );
 }

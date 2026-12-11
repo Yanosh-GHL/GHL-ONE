@@ -35,7 +35,7 @@ export function InvitesAdmin({ invites }: { invites: InviteItem[] }) {
     if (!profile.org_id) return;
     setBusy(true);
     const { error } = await createClient().from("invites").insert({
-      org_id: profile.org_id, email: email.trim().toLowerCase(), full_name: fullName.trim() || null, role, department_id: departmentId || null, designation: designation.trim() || null, manager_id: managerId || null, invited_by: profile.id,
+      email: email.trim().toLowerCase(), full_name: fullName.trim() || null, role, department_id: departmentId || null, designation: designation.trim() || null, manager_id: managerId || null, invited_by: profile.id,
     });
     setBusy(false);
     if (error) { toast.push(error.message.includes("duplicate") ? "An invite for this email already exists" : error.message, "danger"); return; }

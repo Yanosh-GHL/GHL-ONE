@@ -135,6 +135,11 @@ export type OrgRecord = {
 };
 
 export type CompanyAdmin = { id: string; name: string | null; email: string | null; role: string; last_seen_at: string | null };
+/** A pending administrator invite, from platform_company_admin_invites() (0082). */
+export type AdminInvite = {
+  id: string; email: string; name: string | null; phone: string | null; department_id: string | null;
+  created_at: string; invited_by: string | null; company_admin: boolean;
+};
 export type CompanyDept = { id: string; name: string; people: number };
 export type UsageRow = {
   org_id: string; day: string; employees: number; active_users: number; storage_mb: number;

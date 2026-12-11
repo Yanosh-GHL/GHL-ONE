@@ -6922,6 +6922,7 @@ export type Database = {
       invites: {
         Row: {
           accepted_at: string | null
+          company_admin: boolean
           created_at: string
           department_id: string | null
           designation: string | null
@@ -6936,6 +6937,7 @@ export type Database = {
         }
         Insert: {
           accepted_at?: string | null
+          company_admin?: boolean
           created_at?: string
           department_id?: string | null
           designation?: string | null
@@ -6944,12 +6946,13 @@ export type Database = {
           id?: string
           invited_by?: string | null
           manager_id?: string | null
-          org_id: string
+          org_id?: string
           phone?: string | null
           role?: Database["public"]["Enums"]["role_level"]
         }
         Update: {
           accepted_at?: string | null
+          company_admin?: boolean
           created_at?: string
           department_id?: string | null
           designation?: string | null
@@ -14993,11 +14996,31 @@ export type Database = {
         }
         Returns: Json
       }
+      platform_cancel_company_admin_invite: {
+        Args: { p_invite: string; p_reason?: string }
+        Returns: Json
+      }
       platform_can_touch: {
         Args: { p_org: string; p_user?: string }
         Returns: boolean
       }
       platform_company: { Args: { p_org: string }; Returns: Json }
+      platform_company_admin_invites: { Args: { p_org: string }; Returns: Json }
+      platform_invite_company_admin: {
+        Args: {
+          p_department?: string
+          p_email: string
+          p_name?: string
+          p_org: string
+          p_phone?: string
+          p_reason?: string
+        }
+        Returns: Json
+      }
+      platform_make_company_admin: {
+        Args: { p_email: string; p_org: string; p_reason?: string }
+        Returns: Json
+      }
       platform_overview: { Args: never; Returns: Json }
       platform_owner_ids: { Args: never; Returns: string[] }
       platform_person_access: { Args: { p_email: string }; Returns: Json }
