@@ -55,7 +55,7 @@ export function Directory({ people, initial }: { people: DirectoryPerson[]; init
   }, [visible, departments]);
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <PageHeader
         eyebrow="Company"
         title="People"

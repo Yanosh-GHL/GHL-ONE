@@ -57,7 +57,7 @@ export function AccessStudio({
   );
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <PageHeader
         eyebrow="Platform"
         title={<span className="inline-flex items-center gap-2"><KeyRound size={22} className="text-[var(--brand-2)]" /> Access Control</span>}

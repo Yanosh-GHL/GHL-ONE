@@ -48,7 +48,7 @@ export function CommandCenter(props: { initialTab?: string; pulse: Pulse; depart
   ];
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <PageHeader eyebrow="Management" title={<span className="inline-flex items-center gap-2"><Gauge size={22} className="text-[var(--brand-2)]" /> Command Center</span>} subtitle={pulseBrief(pulse)} />
 
       <div className="grid lg:grid-cols-[auto_1fr] gap-[var(--s3)] mb-[var(--s3)] items-stretch">

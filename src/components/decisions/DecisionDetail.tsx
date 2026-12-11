@@ -21,7 +21,7 @@ export function DecisionDetail({ decision: d, project, meeting, followUpTasks }:
   const dept = departments.find((x) => x.id === d.department_id);
 
   return (
-    <div className="page page-narrow">
+    <div className="page">
       <Link href="/decisions" className="inline-flex items-center gap-1 text-sm text-muted hover:text-[var(--fg)] mb-[var(--s3)]"><ArrowLeft size={14} /> Decisions</Link>
 
       <Card className="px-[var(--s4)] py-[var(--s4)] mb-[var(--s3)]">

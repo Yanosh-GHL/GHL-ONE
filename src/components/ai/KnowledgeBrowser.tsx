@@ -88,7 +88,7 @@ export function KnowledgeBrowser({ rows, ownership, initial }: { rows: Knowledge
   const personName = (id: string | null) => (id ? people.find((p) => p.id === id)?.full_name || "Someone" : null);
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <PageHeader
         eyebrow="Knowledge"
         title="Approved knowledge"

@@ -53,7 +53,7 @@ export function ConnectDashboard({ inboxes }: { inboxes: InboxLite[] }) {
   }
   if (!data || data.error) {
     return (
-      <div className="page page-narrow">
+      <div className="page">
         <PageHeader eyebrow="GHL Connect" title="Dashboard" />
         <Card><EmptyState icon={<ShieldOff size={20} />} title="The dashboard is for supervisors and managers" hint="Ask your manager to add you as an inbox supervisor if you need it." /></Card>
       </div>

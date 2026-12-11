@@ -72,7 +72,7 @@ export function OrganizationControl({ data, tab: initialTab, proposal }: { data:
   };
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <PageHeader eyebrow="Company" title={<span className="inline-flex items-center gap-2"><Crown size={22} className="text-[var(--brand)]" /> Organization Control</span>} subtitle="One place to see and steer people, structure, roles, screens, policies and security — with an undo trail." actions={<Link href="/admin" className="btn btn-secondary btn-sm">Admin console <ArrowRight size={13} /></Link>} />
       {proposal ? <BuddyProposalBanner proposal={proposal} onDismiss={() => router.replace(`/admin/organization?tab=${tab}`, { scroll: false })} /> : null}
       <Tabs<OrgTab> tabs={ORG_TABS.map((k) => ({ key: k, label: labels[k] }))} value={tab} onChange={go} className="mb-[var(--s4)]" />

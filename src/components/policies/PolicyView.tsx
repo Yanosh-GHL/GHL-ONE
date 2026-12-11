@@ -57,7 +57,7 @@ export function PolicyView({ data }: { data: PolicyViewData }) {
   const canConfirm = readToEnd && (!needsQuiz || !!result?.passed);
 
   return (
-    <div className="page page-narrow space-y-[var(--s4)]">
+    <div className="page space-y-[var(--s4)]">
       <Link href="/inbox" className="inline-flex items-center gap-1 text-sm text-muted hover:text-[var(--fg)]"><ArrowLeft size={14} /> Inbox</Link>
       <Card className="overflow-hidden">
         <div className="px-[var(--s4)] pt-[var(--s4)] pb-[var(--s3)] border-b">

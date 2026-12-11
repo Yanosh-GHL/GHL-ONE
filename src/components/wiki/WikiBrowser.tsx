@@ -76,7 +76,7 @@ export function WikiBrowser({ pages, initial }: { pages: WikiListItem[]; initial
   );
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <PageHeader
         eyebrow="Knowledge"
         title="Company Wiki"

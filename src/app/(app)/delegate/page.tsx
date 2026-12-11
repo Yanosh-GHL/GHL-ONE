@@ -18,9 +18,9 @@ export default async function DelegatePage() {
       .limit(60),
   ]);
   return (
-    <div className="page page-narrow">
+    <div className="page">
       <PageHeader eyebrow="Company control" title="Delegate" subtitle="Describe what you need in plain language. GHL ONE turns it into an owned, sequenced workflow with deadlines and approval." />
-      <DelegateComposer projects={projects || []} recent={(recent || []) as RecentDelegation[]} />
+      <div className="max-w-[960px]"><DelegateComposer projects={projects || []} recent={(recent || []) as RecentDelegation[]} /></div>
     </div>
   );
 }

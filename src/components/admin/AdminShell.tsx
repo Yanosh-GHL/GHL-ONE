@@ -125,7 +125,7 @@ export function AdminShell({ tab, people, invites, departments, teams, org, proj
   const [shownTab, setShownTab] = React.useOptimistic(current);
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <PageHeader eyebrow="Company" title={<span className="inline-flex items-center gap-2"><Shield size={22} className="text-[var(--brand)]" /> Administration</span>} subtitle="People, access, structure and the rules that keep the company running." />
       {allowedTabs.length === 0 ? (
         <div className="card"><EmptyState icon={<Shield size={20} />} title="Nothing to administer at your level" hint="Team leads can see this area, but managing people, invites and settings requires a manager role, or an admin role assigned by the primary admin." /></div>

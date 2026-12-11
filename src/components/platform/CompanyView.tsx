@@ -67,7 +67,7 @@ export function CompanyView({ detail, platformRole, created }: { detail: Company
   ];
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <Link href="/platform" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-[var(--fg)] mb-[var(--s3)]">
         <ArrowLeft size={15} /> All companies
       </Link>

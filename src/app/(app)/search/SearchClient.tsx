@@ -111,7 +111,7 @@ export function SearchClient({ initialQuery, initialKind }: { initialQuery: stri
   const firstProject = results.find((r) => r.kind === "project");
 
   return (
-    <div className="page page-narrow">
+    <div className="page">
       <div className="text-center mb-[var(--s4)]">
         <div className="eyebrow mb-1">Universal search</div>
         <h1 className="h1">Find anything across the company</h1>

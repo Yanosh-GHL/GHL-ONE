@@ -87,7 +87,7 @@ export function FilesBrowser({ files, projects, initial }: { files: FileListItem
   );
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <PageHeader
         eyebrow="Knowledge"
         title="Files"

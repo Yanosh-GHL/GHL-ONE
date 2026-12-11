@@ -54,7 +54,7 @@ export function PlatformDashboard({ overview, platformRole, initialTab }: { over
   const pickList = companies.map((c) => ({ org_id: c.org_id, name: c.name }));
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <PageHeader
         eyebrow="Platform"
         title={

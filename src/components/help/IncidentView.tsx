@@ -107,7 +107,7 @@ export function IncidentView({ data }: { data: IncidentData }) {
   }
 
   return (
-    <div className="page page-narrow space-y-[var(--s4)] anim-fade-up">
+    <div className="page space-y-[var(--s4)] anim-fade-up">
       <div className="flex items-center gap-1.5 text-xs text-muted">
         <Link href="/help" className="hover:underline inline-flex items-center gap-1"><ArrowLeft size={12} /> Help Desk</Link>
         <ChevronRight size={12} />

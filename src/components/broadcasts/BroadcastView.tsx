@@ -61,7 +61,7 @@ export function BroadcastView({ b, acks, checkins, audienceIds, canSeeRollup }: 
   const needHelp = checkins.filter((c) => c.status === "need_help");
 
   return (
-    <div className="page page-narrow">
+    <div className="page">
       <Link href="/announcements" className="inline-flex items-center gap-1 text-sm text-muted hover:text-[var(--fg)] mb-[var(--s3)]"><ArrowLeft size={14} /> Announcements</Link>
       <Card className={cn("p-[var(--s4)] mb-[var(--s3)] border-l-4", b.kind === "emergency" ? "border-l-[var(--danger)]" : b.kind === "urgent" ? "border-l-[var(--orange)]" : "border-l-[var(--info)]")}>
         <div className="flex items-center gap-2 flex-wrap mb-2">

@@ -124,7 +124,7 @@ export function FollowUpBoard() {
   const total = cards?.length ?? 0;
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <PageHeader
         eyebrow="GHL Connect"
         title="Follow-ups"

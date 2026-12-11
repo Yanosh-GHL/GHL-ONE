@@ -37,7 +37,7 @@ export function ServiceStatus({ rows, canEdit }: { rows: ServiceRow[]; canEdit: 
   const headline = bad.length === 0 ? "All systems operational" : bad.some((r) => r.status === "down") ? `${bad.filter((r) => r.status === "down").length} service${bad.filter((r) => r.status === "down").length > 1 ? "s" : ""} down` : `${bad.length} service${bad.length > 1 ? "s" : ""} affected`;
 
   return (
-    <div className="page page-narrow">
+    <div className="page">
       <PageHeader eyebrow="Company" title="Service status" subtitle="One place to check before raising a ticket. IT updates this; a change notifies everyone." actions={<>
         <Link href="/help?tab=ask&dept=technology" className="btn btn-secondary btn-sm"><LifeBuoy size={14} /> Report a problem</Link>
         {canEdit && <Button size="sm" variant="primary" onClick={() => setAdding(true)}><Plus size={14} /> Add service</Button>}

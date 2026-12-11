@@ -57,7 +57,7 @@ export function QuestionView({ q, answers }: { q: Tables<"questions">; answers: 
   const convertHref = (a?: AnswerRow) => `/wiki/knowledge?new=1&title=${encodeURIComponent(q.title)}&body=${encodeURIComponent(`**Question**\n${q.title}\n${q.body || ""}\n\n**Answer**\n${a?.body || ""}`)}${q.department_id ? `&dept=${q.department_id}` : ""}${q.tags.length ? `&tags=${encodeURIComponent(q.tags.join(", "))}` : ""}`;
 
   return (
-    <div className="page page-narrow">
+    <div className="page">
       <Link href="/wiki/questions" className="inline-flex items-center gap-1 text-sm text-muted hover:text-[var(--fg)] mb-[var(--s3)]"><ArrowLeft size={14} /> Questions</Link>
       <Card className="p-[var(--s4)] mb-[var(--s3)]">
         <div className="flex items-center gap-2 flex-wrap mb-2">

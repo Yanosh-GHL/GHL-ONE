@@ -54,7 +54,7 @@ export function Visitors({ rows }: { rows: VisitorRow[] }) {
   ];
 
   return (
-    <div className="page page-narrow">
+    <div className="page">
       <PageHeader eyebrow="Office" title="Visitors" subtitle="Register who is coming so reception knows, and the host hears the moment they arrive." actions={<Button variant="primary" onClick={() => setAdding(true)}><Plus size={15} /> Expect a visitor</Button>} />
       <Tabs tabs={tabs} value={tab} onChange={setTab} className="mb-3" />
       <Card>

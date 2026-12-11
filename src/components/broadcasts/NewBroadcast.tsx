@@ -54,10 +54,10 @@ export function NewBroadcast({ canCompany, canDepartment, teams }: { canCompany:
   const toggle = (list: string[], set: (v: string[]) => void, id: string) => set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
 
   return (
-    <div className="page page-narrow">
+    <div className="page">
       <Link href="/admin/organization?tab=emergency" className="inline-flex items-center gap-1 text-sm text-muted hover:text-[var(--fg)] mb-[var(--s3)]"><ArrowLeft size={14} /> Organization Control</Link>
       <PageHeader eyebrow="Communication" title="New broadcast" subtitle="For things that cannot wait: outages, emergencies, office closures. Everyone in the audience is notified immediately — use Announcements for routine news." />
-      <form onSubmit={send} className="space-y-[var(--s3)]">
+      <form onSubmit={send} className="space-y-[var(--s3)] max-w-[960px]">
         <Card className="p-[var(--s4)] space-y-3">
           <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-3">
             <Field label="Kind">

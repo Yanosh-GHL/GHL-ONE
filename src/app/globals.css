@@ -365,7 +365,8 @@ body {
 }
 
 /* Layout helpers */
-.page { padding: var(--s4); max-width: 1440px; margin: 0 auto; width: 100%; }
+/* Every page uses the full width of the content area; only the padding separates it from the sidebar and the window edge (34px on desktop). */
+.page { padding: var(--s4); width: 100%; }
 @media (min-width: 1024px) { .page { padding: var(--s5); } }
 .page-narrow { max-width: 960px; }
 .page-wide { max-width: none; }

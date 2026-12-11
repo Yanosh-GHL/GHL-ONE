@@ -32,7 +32,7 @@ export function ApprovalDetail({ approval: a, events, task, project, file }: { a
   };
 
   return (
-    <div className="page page-narrow">
+    <div className="page">
       <Link href="/approvals" className="inline-flex items-center gap-1 text-sm text-muted hover:text-[var(--fg)] mb-[var(--s3)]"><ArrowLeft size={14} /> Approvals</Link>
 
       <Card className="px-[var(--s4)] py-[var(--s4)] mb-[var(--s3)]">

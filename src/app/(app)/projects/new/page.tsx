@@ -14,9 +14,9 @@ export default async function NewProjectPage() {
   const { data: templates } = await supabase.from("project_templates").select("id,key,name,description,department_slug,tasks,milestones").order("name");
   await sessionCheck; // redirects if the account may not use the app
   return (
-    <div className="page page-narrow">
+    <div className="page">
       <PageHeader eyebrow="Projects" title="New project" subtitle="Start from a template and the tasks, dependencies and milestones are created for you." />
-      <NewProjectForm templates={(templates || []) as TemplateLite[]} />
+      <div className="max-w-[960px]"><NewProjectForm templates={(templates || []) as TemplateLite[]} /></div>
     </div>
   );
 }

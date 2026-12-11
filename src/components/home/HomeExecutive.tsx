@@ -26,7 +26,7 @@ export function HomeExecutive({ personal, pulse, departments, projects, pendingA
   const stale = pendingApprovals.filter((a) => now - new Date(a.created_at).getTime() > 48 * 3600 * 1000);
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <PageHeader
         eyebrow={todayLabel()}
         title={greeting(profile.full_name)}

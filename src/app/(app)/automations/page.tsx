@@ -20,7 +20,7 @@ export default async function AutomationsPage({ searchParams }: { searchParams: 
 
   if (!isLeadPlus(session.profile.role)) {
     return (
-      <div className="page page-narrow">
+      <div className="page">
         <div className="card">
           <EmptyState
             icon={<Workflow size={20} />}

@@ -124,22 +124,22 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
   return (
     <div className="space-y-[var(--s3)]">
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-[var(--s3)] items-start">
-        <ClockCard className="min-w-0" />
-        <div className="min-w-0"><MyExceptions from={bounds.from} to={bounds.to > today ? today : bounds.to} /></div>
-      </div>
-
-      <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-[var(--s2)]">
-        <Stat label="Days worked" value={days ? worked.length : "…"} sub={monthLabel} />
-        <Stat label="Hours" value={days ? fmtHours(totalMin) : "…"} sub={worked.length ? `avg ${fmtHours(totalMin / worked.length)}h / day` : "—"} />
-        <Stat label="Late arrivals" value={days ? late : "…"} tone={late ? "text-warn" : undefined} sub="after grace period" />
-        <Stat label="Average in-time" value={days ? avgTime(worked) : "…"} sub={missing ? `${missing} missing checkout${missing === 1 ? "" : "s"}` : "IST"} tone={missing ? "text-warn" : undefined} />
-        <Stat label="On leave" value={days ? leaveDays : "…"} sub={`day${leaveDays === 1 ? "" : "s"} this month`} />
-        <Stat label="Absent" value={days ? absentDays : "…"} tone={absentDays ? "text-danger" : undefined} sub={`day${absentDays === 1 ? "" : "s"} this month`} />
-        <Stat label="Remote / field" value={days ? awayDays : "…"} sub="away from the office" />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-[var(--s3)] items-start">
         <div className="space-y-[var(--s3)] min-w-0">
+          <ClockCard className="min-w-0" />
+          {/* Two rows from sm up: four cards on a 12-column grid (3 each), then three wider ones (4 each),
+              so both rows end flush. They sit under the clock card, beside the exceptions list,
+              so that column has no empty space below the clock card. On a phone it is pairs, with the
+              seventh card spanning the row. */}
+          <div className="grid grid-cols-2 sm:grid-cols-12 gap-[var(--s2)] sm:[&>*:nth-child(-n+4)]:col-span-3 sm:[&>*:nth-child(n+5)]:col-span-4 max-sm:[&>*:last-child]:col-span-2">
+            <Stat label="Days worked" value={days ? worked.length : "…"} sub={monthLabel} />
+            <Stat label="Hours" value={days ? fmtHours(totalMin) : "…"} sub={worked.length ? `avg ${fmtHours(totalMin / worked.length)}h / day` : "—"} />
+            <Stat label="Late arrivals" value={days ? late : "…"} tone={late ? "text-warn" : undefined} sub="after grace period" />
+            <Stat label="Average in-time" value={days ? avgTime(worked) : "…"} sub={missing ? `${missing} missing checkout${missing === 1 ? "" : "s"}` : "IST"} tone={missing ? "text-warn" : undefined} />
+            <Stat label="On leave" value={days ? leaveDays : "…"} sub={`day${leaveDays === 1 ? "" : "s"} this month`} />
+            <Stat label="Absent" value={days ? absentDays : "…"} tone={absentDays ? "text-danger" : undefined} sub={`day${absentDays === 1 ? "" : "s"} this month`} />
+            <Stat label="Remote / field" value={days ? awayDays : "…"} sub="away from the office" />
+          </div>
+
           <Card>
             <CardHeader
               title={monthLabel}
@@ -225,39 +225,45 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
           </Card>
         </div>
 
-        {/* Wrapper rather than a ref on Card: Card is a shared primitive used on every screen and
-            is not typed to take one, and this needs no change there. Sticky on a wide screen so the
-            answer stays beside the calendar while the Days list is scrolled. */}
-        <div ref={detailRef} className="min-w-0 scroll-mt-[calc(var(--topbar-h)+12px)] lg:sticky lg:top-[calc(var(--topbar-h)+12px)]">
-          <Card>
-            <CardHeader title={selected ? dayLabel(selected, { weekday: "long", day: "numeric", month: "long" }) : "Day detail"} subtitle={selected ? undefined : "Select a day on the calendar"} />
-            <div className="px-[var(--s4)] pb-[var(--s4)] text-sm">
-              {!selected ? (
-                <div className="text-muted text-xs">Each day shows exactly what was recorded: first in, last out, break time and the resulting status. Corrections made by a manager are marked and carry a note.</div>
-              ) : !sel ? (
-                <div className="text-muted">{selected > today ? "In the future." : isoWeekday(selected) >= 6 ? "Weekend — nothing recorded." : "No clock-in recorded. If you worked that day, request a correction from the Corrections tab."}</div>
-              ) : (
-                <div className="space-y-2">
-                  {/* One status, stated once, with the reason in brackets. "Late" used to appear twice —
-                      as the day's status and again as the late flag. */}
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {sel.status !== "late" && <Pill tone={ATT_STATUS_TONE[sel.status] || "tone-neutral"} size="lg">{ATT_STATUS_LABEL[sel.status] || sel.status}</Pill>}
-                    {isLate && <Pill tone="tone-warn" size={sel.status === "late" ? "lg" : undefined}>Late{lateEx?.minutes ? ` (${fmtMinutes(lateEx.minutes)} late)` : ""}</Pill>}
-                    {earlyEx && <Pill tone="tone-orange">Early leave{earlyEx.minutes ? ` (${fmtMinutes(earlyEx.minutes)} early)` : ""}</Pill>}
-                    {sel.mode && <Pill tone="tone-neutral">{MODE_LABEL[sel.mode] || sel.mode}</Pill>}
+        {/* Right column: exceptions, then the day detail directly under them. The two columns stack
+            independently, so a long exceptions list never leaves a gap in the left column.
+            Stretched to the row so the sticky day detail can follow the calendar down the page. */}
+        <div className="space-y-[var(--s3)] min-w-0 lg:self-stretch">
+          <MyExceptions from={bounds.from} to={bounds.to > today ? today : bounds.to} />
+          {/* Wrapper rather than a ref on Card: Card is a shared primitive used on every screen and
+              is not typed to take one, and this needs no change there. Sticky on a wide screen so the
+              answer stays beside the calendar while the Days list is scrolled. */}
+          <div ref={detailRef} className="min-w-0 scroll-mt-[calc(var(--topbar-h)+12px)] lg:sticky lg:top-[calc(var(--topbar-h)+12px)]">
+            <Card>
+              <CardHeader title={selected ? dayLabel(selected, { weekday: "long", day: "numeric", month: "long" }) : "Day detail"} subtitle={selected ? undefined : "Select a day on the calendar"} />
+              <div className="px-[var(--s4)] pb-[var(--s4)] text-sm">
+                {!selected ? (
+                  <div className="text-muted text-xs">Each day shows exactly what was recorded: first in, last out, break time and the resulting status. Corrections made by a manager are marked and carry a note.</div>
+                ) : !sel ? (
+                  <div className="text-muted">{selected > today ? "In the future." : isoWeekday(selected) >= 6 ? "Weekend — nothing recorded." : "No clock-in recorded. If you worked that day, request a correction from the Corrections tab."}</div>
+                ) : (
+                  <div className="space-y-2">
+                    {/* One status, stated once, with the reason in brackets. "Late" used to appear twice —
+                        as the day's status and again as the late flag. */}
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {sel.status !== "late" && <Pill tone={ATT_STATUS_TONE[sel.status] || "tone-neutral"} size="lg">{ATT_STATUS_LABEL[sel.status] || sel.status}</Pill>}
+                      {isLate && <Pill tone="tone-warn" size={sel.status === "late" ? "lg" : undefined}>Late{lateEx?.minutes ? ` (${fmtMinutes(lateEx.minutes)} late)` : ""}</Pill>}
+                      {earlyEx && <Pill tone="tone-orange">Early leave{earlyEx.minutes ? ` (${fmtMinutes(earlyEx.minutes)} early)` : ""}</Pill>}
+                      {sel.mode && <Pill tone="tone-neutral">{MODE_LABEL[sel.mode] || sel.mode}</Pill>}
+                    </div>
+                    <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
+                      <dt className="text-muted">First in</dt><dd className="num">{istTime(sel.first_in)}</dd>
+                      <dt className="text-muted">Last out</dt><dd className="num">{sel.last_out ? istTime(sel.last_out) : sel.day === today ? "Still in" : "Missing"}</dd>
+                      <dt className="text-muted">Worked</dt><dd className="num">{fmtMinutes(sel.minutes_worked)}</dd>
+                      <dt className="text-muted">Breaks</dt><dd className="num">{fmtMinutes(sel.minutes_break)}</dd>
+                    </dl>
+                    {sel.missing_checkout && sel.day !== today && <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-warn"><AlertTriangle size={13} className="shrink-0 mt-0.5" /> No clock-out was recorded. Hours are counted up to the last event only — request a correction if this is wrong.</div>}
+                    {sel.corrected_by && <div className="text-xs rounded-[var(--radius-sm)] p-2 tone-info"><ShieldCheck size={12} className="inline mr-1" /> Corrected by a manager{sel.correction_note ? `: ${sel.correction_note}` : "."}</div>}
                   </div>
-                  <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
-                    <dt className="text-muted">First in</dt><dd className="num">{istTime(sel.first_in)}</dd>
-                    <dt className="text-muted">Last out</dt><dd className="num">{sel.last_out ? istTime(sel.last_out) : sel.day === today ? "Still in" : "Missing"}</dd>
-                    <dt className="text-muted">Worked</dt><dd className="num">{fmtMinutes(sel.minutes_worked)}</dd>
-                    <dt className="text-muted">Breaks</dt><dd className="num">{fmtMinutes(sel.minutes_break)}</dd>
-                  </dl>
-                  {sel.missing_checkout && sel.day !== today && <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-warn"><AlertTriangle size={13} className="shrink-0 mt-0.5" /> No clock-out was recorded. Hours are counted up to the last event only — request a correction if this is wrong.</div>}
-                  {sel.corrected_by && <div className="text-xs rounded-[var(--radius-sm)] p-2 tone-info"><ShieldCheck size={12} className="inline mr-1" /> Corrected by a manager{sel.correction_note ? `: ${sel.correction_note}` : "."}</div>}
-                </div>
-              )}
-            </div>
-          </Card>
+                )}
+              </div>
+            </Card>
+          </div>
         </div>
       </div>
 

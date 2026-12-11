@@ -81,7 +81,7 @@ export function IdeasClient({ ideas: initial, myVotes: initialVotes, openNew }: 
   }
 
   return (
-    <div className="page page-narrow">
+    <div className="page">
       <PageHeader eyebrow="Idea Board" title={tab === "ideas" ? "Ideas" : "Suggestion box"} subtitle={tab === "ideas" ? "Anyone can suggest. Everyone can vote. Management turns the best into projects." : "Quiet, private improvements — process, tools, workplace. Anonymous if you prefer."} actions={tab === "ideas" ? <Button variant="primary" onClick={() => setShowNew(true)}><Plus size={15} /> Submit idea</Button> : undefined} />
       <Tabs tabs={[{ key: "ideas" as const, label: <span className="inline-flex items-center gap-1.5"><Lightbulb size={13} /> Ideas</span>, count: ideas.length || undefined }, { key: "suggestions" as const, label: <span className="inline-flex items-center gap-1.5"><Inbox size={13} /> Suggestion box</span> }]} value={tab} onChange={(t) => { setTab(t); router.replace(t === "ideas" ? "/ideas" : "/ideas?tab=suggestions", { scroll: false }); }} className="mb-[var(--s3)]" />
 

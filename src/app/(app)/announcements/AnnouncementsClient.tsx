@@ -94,7 +94,7 @@ export function AnnouncementsClient({ announcements, acks, openNew }: { announce
   }
 
   return (
-    <div className="page page-narrow">
+    <div className="page">
       <PageHeader
         eyebrow="Company"
         title="Announcements"

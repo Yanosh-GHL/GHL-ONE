@@ -194,7 +194,7 @@ export function InboxClient({ initial, dueTasks, cancelledMeetingIds = [] }: { i
   }
 
   return (
-    <div className="page page-narrow">
+    <div className="page">
       <PageHeader
         eyebrow="GHL ONE Inbox"
         title="Inbox"

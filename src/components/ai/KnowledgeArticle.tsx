@@ -61,7 +61,7 @@ export function KnowledgeArticle({ article: initial, ownership }: { article: Kno
   const ownerP = person(a.owner_id) || person(a.created_by);
 
   return (
-    <div className="page page-narrow anim-fade-up">
+    <div className="page anim-fade-up">
       <Link href="/wiki/knowledge" className="inline-flex items-center gap-1.5 text-xs text-muted hover:underline mb-[var(--s3)]"><ArrowLeft size={12} /> Approved knowledge</Link>
 
       {outdated && a.status === "approved" && (

@@ -199,7 +199,7 @@ export function CompanyWizard({ companies }: { companies: { org_id: string; name
 
   if (result) {
     return (
-      <div className="page page-narrow">
+      <div className="page [&>*]:max-w-[960px]">
         <Card className="p-[var(--s5)] text-center">
           <div className="w-14 h-14 rounded-full tone-success flex items-center justify-center mx-auto">
             <CheckCircle2 size={28} />
@@ -232,7 +232,7 @@ export function CompanyWizard({ companies }: { companies: { org_id: string; name
 
   /* ------------------------------------------------------------------ Form */
   return (
-    <div className="page page-narrow">
+    <div className="page [&>*]:max-w-[960px]">
       <Link href="/platform" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-[var(--fg)] mb-[var(--s3)]">
         <ArrowLeft size={15} /> Command Center
       </Link>

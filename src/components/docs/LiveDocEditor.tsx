@@ -211,7 +211,7 @@ export function LiveDocEditor({ doc, initialComments }: { doc: LiveDoc; initialC
     );
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <style>{DOC_STYLES}</style>
       <div className="flex items-center gap-1.5 text-xs text-muted mb-[var(--s3)]">
         <Link href="/docs" className="hover:underline inline-flex items-center gap-1"><ArrowLeft size={12} /> Live docs</Link>

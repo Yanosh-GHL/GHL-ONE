@@ -70,7 +70,7 @@ export function PeopleIntelligence({ initial, initialDays }: { initial: Json | n
   const sensitive = jsonArray(access.sensitive).map(jsonObj);
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <Link href="/admin" className="inline-flex items-center gap-1.5 text-xs text-muted hover:underline mb-[var(--s2)]"><ArrowLeft size={12} /> Administration</Link>
       <PageHeader
         eyebrow="Owner view"

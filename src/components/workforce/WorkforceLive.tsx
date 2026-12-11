@@ -58,7 +58,7 @@ export function WorkforceLive({ data, initialTab }: { data: WorkforceData; initi
   ];
 
   return (
-    <div className="page page-wide">
+    <div className="page">
       <PageHeader
         eyebrow="Workforce"
         title="Workforce Live"
