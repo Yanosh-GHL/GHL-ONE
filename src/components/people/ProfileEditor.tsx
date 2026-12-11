@@ -10,6 +10,8 @@ import { useSession } from "@/components/providers/SessionProvider";
 import { isAdminRole, isManagerPlus, ROLE_LABEL, type Profile, type RoleLevel } from "@/lib/utils";
 import { extOf, publicUrl, uploadFile } from "@/components/files/storage";
 import { PRESENCE_LABEL } from "./types";
+import { useIsHr } from "./EmployeeSelfService";
+import { saveErrorMessage, NOT_SAVED_PERMISSION } from "@/lib/saveErrors";
 import { SKILL_CATALOG, SKILL_NOT_LISTED, canonicalSkill } from "@/lib/skills";
 
 const ROLES: RoleLevel[] = ["super_admin", "director", "executive", "department_head", "manager", "team_lead", "employee", "intern", "consultant", "vendor", "guest"];
@@ -86,6 +88,18 @@ function TagInput({ value, onChange, suggestions, placeholder, accept }: { value
   );
 }
 
+const ORG_FIELD_LABEL = { department_id: "department", manager_id: "reports to", role: "role", is_active: "active status" } as const;
+
+function ReadOnlyField({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <Field label={label} hint={hint}>
+      <div className="input flex items-center cursor-not-allowed opacity-90" aria-readonly>
+        <span className="text-sm truncate">{value}</span>
+      </div>
+    </Field>
+  );
+}
+
 /**
  * Profile form. Self can edit personal fields; managers can edit department/manager/designation of others;
  * admins can edit role/active/external. The DB trigger `profile_guard` silently reverts anything else,
@@ -94,11 +108,16 @@ function TagInput({ value, onChange, suggestions, placeholder, accept }: { value
 export function ProfileEditor({ person, onDone }: { person: Profile; onDone?: () => void }) {
   const router = useRouter();
   const toast = useToast();
-  const { profile: me } = useSession();
+  const { profile: me, departments, people } = useSession();
   const self = me.id === person.id;
   const admin = isAdminRole(me.role);
   const manager = isManagerPlus(me.role);
-  const canOrg = admin || (manager && !self);
+  /* Mirrors the database exactly: `profile_admin_update` lets managers+ and HR edit other people, and
+     `profile_guard` reverts department/manager on your own row and level/active on anyone's unless you
+     are an administrator. Showing a field the database would silently undo is how "Saved" ends up
+     meaning "nothing changed" — so a field that cannot be changed is shown read-only instead. */
+  const hr = useIsHr();
+  const canOrg = admin || ((manager || hr) && !self);
 
   const [fullName, setFullName] = React.useState(person.full_name);
   const [designation, setDesignation] = React.useState(person.designation || "");
@@ -191,12 +210,27 @@ export function ProfileEditor({ person, onDone }: { person: Profile; onDone?: ()
       patch.is_active = isActive;
       patch.is_external = isExternal;
     }
-    const { error } = await createClient().from("profiles").update(patch).eq("id", person.id);
-    setBusy(false);
-    if (error) { toast.push(error.message, "danger"); return; }
-    toast.push("Profile saved", "success");
-    router.refresh();
-    onDone?.();
+    try {
+      /* Read the row back: an update the database refuses matches zero rows and reports no error,
+         and a guarded column is reverted silently. Either way the person must not be told "Saved". */
+      const { data, error } = await createClient().from("profiles").update(patch).eq("id", person.id)
+        .select("id, department_id, manager_id, role, is_active").maybeSingle();
+      if (error) { toast.push(saveErrorMessage(error.message), "danger"); return; }
+      if (!data) { toast.push(NOT_SAVED_PERMISSION, "danger"); return; }
+      const reverted = (["department_id", "manager_id", "role", "is_active"] as const)
+        .filter((k) => k in patch && (patch[k] ?? null) !== (data[k] ?? null));
+      if (reverted.length) {
+        toast.push("Saved, except " + reverted.map((k) => ORG_FIELD_LABEL[k]).join(", ") + " — you don't have permission to change that.", "danger");
+      } else {
+        toast.push("Profile saved", "success");
+      }
+      router.refresh();
+      onDone?.();
+    } catch (err) {
+      toast.push(saveErrorMessage(err instanceof Error ? err.message : String(err)), "danger");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -246,13 +280,13 @@ export function ProfileEditor({ person, onDone }: { person: Profile; onDone?: ()
         </Field>
       </div>
 
-      {canOrg && (
+      {canOrg ? (
         <div>
           <div className="eyebrow mb-2">Organisation</div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Department"><DepartmentPicker value={departmentId} onChange={setDepartmentId} /></Field>
-            <Field label="Reports to"><PersonPicker value={managerId} onChange={setManagerId} placeholder="No manager" /></Field>
-            {admin && (
+            <Field label="Reports to" hint={people.filter((p) => p.id !== person.id).length === 0 ? "No one else is in this company yet — add people first." : undefined}><PersonPicker value={managerId} onChange={setManagerId} placeholder="No manager" /></Field>
+            {admin ? (
               <>
                 <Field label="Role">
                   <Select value={role} onChange={(e) => setRole(e.target.value as RoleLevel)}>
@@ -264,8 +298,20 @@ export function ProfileEditor({ person, onDone }: { person: Profile; onDone?: ()
                   <label className="inline-flex items-center gap-2 text-sm"><input type="checkbox" checked={isExternal} onChange={(e) => setIsExternal(e.target.checked)} className="accent-[var(--brand)]" /> External (consultant / vendor)</label>
                 </div>
               </>
+            ) : (
+              <ReadOnlyField label="Role" value={ROLE_LABEL[person.role]} hint="Only an administrator can change the level." />
             )}
           </div>
+        </div>
+      ) : (
+        <div>
+          <div className="eyebrow mb-2">Organisation</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <ReadOnlyField label="Department" value={departments.find((d) => d.id === person.department_id)?.name || "Not set"} />
+            <ReadOnlyField label="Reports to" value={people.find((p) => p.id === person.manager_id)?.full_name || "Not set"} />
+            <ReadOnlyField label="Role" value={ROLE_LABEL[person.role]} />
+          </div>
+          <div className="text-[11px] text-muted mt-2">{self ? "These are set by HR or an administrator. Ask them if something here is wrong." : "Only a manager, HR or an administrator can change these."}</div>
         </div>
       )}
 

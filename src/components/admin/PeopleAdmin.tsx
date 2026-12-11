@@ -1,5 +1,6 @@
 "use client";
 
+import { saveErrorMessage, NOT_SAVED_PERMISSION } from "@/lib/saveErrors";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -156,12 +157,23 @@ function EditPersonForm({ person, onClose, people }: { person: AdminPerson; onCl
     setBusy(true);
     const patch: Partial<Profile> = { designation: designation.trim() || null, department_id: departmentId || null, manager_id: managerId || null };
     if (admin) { patch.role = role; patch.is_active = isActive; patch.is_external = isExternal; }
-    const { error } = await createClient().from("profiles").update(patch).eq("id", person.id);
-    setBusy(false);
-    if (error) { toast.push(error.message, "danger"); return; }
-    toast.push("Member updated", "success");
-    onClose();
-    router.refresh();
+    try {
+      /* Read the row back: a refused update matches zero rows without an error, and the database
+         silently reverts fields the editor may not change — neither may be reported as saved. */
+      const { data, error } = await createClient().from("profiles").update(patch).eq("id", person.id)
+        .select("id, department_id, manager_id, role, is_active").maybeSingle();
+      if (error) { toast.push(saveErrorMessage(error.message), "danger"); return; }
+      if (!data) { toast.push(NOT_SAVED_PERMISSION, "danger"); return; }
+      const reverted = (["department_id", "manager_id", "role", "is_active"] as const).filter((k) => k in patch && (patch[k] ?? null) !== (data[k] ?? null));
+      if (reverted.length) toast.push(`Saved, except ${reverted.map((k) => k.replace("_id", "").replace("_", " ")).join(", ")} — you don't have permission to change that.`, "danger");
+      else toast.push("Member updated", "success");
+      onClose();
+      router.refresh();
+    } catch (err) {
+      toast.push(saveErrorMessage(err instanceof Error ? err.message : String(err)), "danger");
+    } finally {
+      setBusy(false);
+    }
   }
 
   const managerOptions = people.filter((p) => p.is_active && p.id !== person.id);
@@ -178,12 +190,17 @@ function EditPersonForm({ person, onClose, people }: { person: AdminPerson; onCl
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Designation" className="sm:col-span-2"><Input value={designation} onChange={(e) => setDesignation(e.target.value)} /></Field>
             <Field label="Department"><DepartmentPicker value={departmentId} onChange={setDepartmentId} /></Field>
-            <Field label="Reports to">
+            <Field label="Reports to" hint={managerOptions.length === 0 ? "No one else is active in this company yet." : undefined}>
               <Select value={managerId} onChange={(e) => setManagerId(e.target.value)}>
                 <option value="">No manager</option>
                 {managerOptions.map((p) => <option key={p.id} value={p.id}>{p.full_name}{p.designation ? ` — ${p.designation}` : ""}</option>)}
               </Select>
             </Field>
+            {!admin && (
+              <Field label="Role" hint="Only executives and above can change the level.">
+                <Select value={role} disabled><option value={role}>{ROLE_LABEL[role]}</option></Select>
+              </Field>
+            )}
             {admin && (
               <>
                 <Field label="Role">
@@ -220,12 +237,20 @@ function ActivateForm({ person, onClose }: { person: AdminPerson; onClose: () =>
 
   async function activate() {
     setBusy(true);
-    const { error } = await createClient().from("profiles").update({ is_active: true, department_id: departmentId || null, manager_id: managerId || null, role, designation: designation.trim() || null, joined_at: person.joined_at || new Date().toISOString().slice(0, 10) }).eq("id", person.id);
-    setBusy(false);
-    if (error) { toast.push(error.message, "danger"); return; }
-    toast.push(`${person.full_name} is now active`, "success");
-    onClose();
-    router.refresh();
+    try {
+      const { data, error } = await createClient().from("profiles").update({ is_active: true, department_id: departmentId || null, manager_id: managerId || null, role, designation: designation.trim() || null, joined_at: person.joined_at || new Date().toISOString().slice(0, 10) }).eq("id", person.id)
+        .select("id, is_active").maybeSingle();
+      if (error) { toast.push(saveErrorMessage(error.message), "danger"); return; }
+      /* `profile_guard` reverts is_active for anyone below executive, so check it actually flipped. */
+      if (!data || !data.is_active) { toast.push("The account was not activated — only executives and above, or the department's approver under People → Requests, can do that.", "danger"); return; }
+      toast.push(`${person.full_name} is now active`, "success");
+      onClose();
+      router.refresh();
+    } catch (err) {
+      toast.push(saveErrorMessage(err instanceof Error ? err.message : String(err)), "danger");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (

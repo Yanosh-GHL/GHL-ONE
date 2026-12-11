@@ -12,6 +12,8 @@ import { Switch } from "@/components/admin/AdminBits";
 import type { Json } from "@/lib/database.types";
 import { cn, humanize, slugify } from "@/lib/utils";
 import { rpcError, STATUS_HINT, STATUS_LABEL } from "./lib";
+import { CompanyLogoField, uploadCompanyLogo } from "./CompanyLogo";
+import { saveErrorMessage } from "@/lib/saveErrors";
 
 type TemplateRow = { key: string; name: string; industry: string | null; description: string | null; config: Json };
 type FeatureCatalogue = { key: string; label: string; category: string; description: string | null; default_enabled: boolean; position: number };
@@ -79,6 +81,11 @@ export function CompanyWizard({ companies }: { companies: { org_id: string; name
   const [features, setFeatures] = React.useState<Record<string, boolean>>({});
   const [dirtyFeatures, setDirtyFeatures] = React.useState<Set<string>>(new Set());
   const [logoUrl, setLogoUrl] = React.useState("");
+  // A company that does not exist yet has no folder to upload into, so the chosen file is held
+  // here and uploaded right after `create_company` returns the new id.
+  const [logoFile, setLogoFile] = React.useState<File | null>(null);
+  const logoPreview = React.useMemo(() => (logoFile ? URL.createObjectURL(logoFile) : null), [logoFile]);
+  React.useEffect(() => () => { if (logoPreview) URL.revokeObjectURL(logoPreview); }, [logoPreview]);
   const [accent, setAccent] = React.useState("#1e3a8a");
   const [welcome, setWelcome] = React.useState("");
   const [mfa, setMfa] = React.useState(false);
@@ -144,6 +151,16 @@ export function CompanyWizard({ companies }: { companies: { org_id: string; name
 
   async function create() {
     setBusy(true);
+    try {
+      await createInner();
+    } catch (err) {
+      toast.push(saveErrorMessage(err instanceof Error ? err.message : String(err)), "danger");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createInner() {
     const supabase = createClient();
     const { data: newId, error } = await supabase.rpc("create_company", {
       p_name: name.trim(),
@@ -160,17 +177,23 @@ export function CompanyWizard({ companies }: { companies: { org_id: string; name
       p_clone_from: source.kind === "clone" ? source.org : undefined,
     });
     if (error || !newId) {
-      setBusy(false);
       toast.push(rpcError(error?.message), "danger");
       return;
     }
     const orgId = newId as string;
 
+    let finalLogo = logoUrl.trim() || null;
+    if (logoFile) {
+      const up = await uploadCompanyLogo(orgId, logoFile);
+      if (up.url) finalLogo = up.url;
+      else toast.push(`The company was created, but the logo was not uploaded (${up.error}). Add it from the company's Configuration tab.`, "danger");
+    }
+
     // Branding + security baseline are plain column writes on the new tenant.
     await supabase
       .from("organizations")
       .update({
-        logo_url: logoUrl.trim() || null,
+        logo_url: finalLogo,
         accent_color: accent || null,
         welcome_message: welcome.trim() || null,
         mfa_required: mfa,
@@ -186,7 +209,6 @@ export function CompanyWizard({ companies }: { companies: { org_id: string; name
     }
 
     const { data: org } = await supabase.from("organizations").select("tenant_code,slug,name").eq("id", orgId).maybeSingle();
-    setBusy(false);
     setResult({ id: orgId, name: org?.name || name.trim(), code: org?.tenant_code || "—", slug: org?.slug || slug });
   }
 
@@ -444,9 +466,14 @@ export function CompanyWizard({ companies }: { companies: { org_id: string; name
         {step === "branding" && (
           <div className="space-y-[var(--s3)]">
             <SectionTitle icon={<Palette size={14} />} title="Branding" hint="How this company recognises itself inside GHL ONE." />
-            <Field label="Logo URL">
-              <Input value={logoUrl} onChange={(e) => setLogoUrl(e.target.value)} placeholder="https://…" />
+            <Field label="Logo">
+              <CompanyLogoField value={logoFile ? "" : logoUrl} onChange={setLogoUrl} onFile={setLogoFile} name={name} accent={accent} />
             </Field>
+            {!logoFile && (
+              <Field label="…or logo address" hint="Optional. A direct link to an image file (ending in .png, .jpg or .webp), not a website.">
+                <Input value={logoUrl} onChange={(e) => setLogoUrl(e.target.value)} placeholder="https://…/logo.png" />
+              </Field>
+            )}
             <Field label="Accent colour">
               <div className="flex flex-wrap items-center gap-1.5">
                 {PALETTE.map((c) => (
@@ -460,9 +487,9 @@ export function CompanyWizard({ companies }: { companies: { org_id: string; name
             </Field>
             <div className="flex items-center gap-2.5 p-2.5 rounded-[var(--radius-sm)] sunken">
               <span className="w-10 h-10 rounded-[10px] flex items-center justify-center text-white font-bold overflow-hidden shrink-0" style={{ background: accent }}>
-                {logoUrl ? (
+                {logoPreview || logoUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={logoUrl} alt="" className="w-full h-full object-cover" />
+                  <img src={logoPreview || logoUrl} alt="" className="w-full h-full object-cover" />
                 ) : (
                   (name || "??").slice(0, 2).toUpperCase()
                 )}

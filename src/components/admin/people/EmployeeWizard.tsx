@@ -1,5 +1,6 @@
 "use client";
 
+import { saveErrorMessage, NOT_SAVED_PERMISSION } from "@/lib/saveErrors";
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, Crown, Eye, Hourglass, IdCard, Info, LayoutGrid, MailPlus, Send, ShieldCheck, Sparkles, UserPlus, Users } from "lucide-react";
@@ -134,6 +135,17 @@ function WizardBody({ onClose, teams }: { onClose: () => void; teams: { id: stri
   async function create() {
     if (!profile.org_id || !catalog) return;
     setBusy(true);
+    try {
+      await createInner();
+    } catch (err) {
+      toast.push(saveErrorMessage(err instanceof Error ? err.message : String(err)), "danger");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function createInner() {
+    if (!profile.org_id || !catalog) return;
     const sb = createClient();
     const emailNorm = email.trim().toLowerCase();
     const roleRows = [...rolePicks.map((p) => ({ system_role_id: p.id, acting: p.acting, expires_at: endOfDayIso(p.expires) })), ...(actingRole && !rolePicks.some((p) => p.id === actingRole) ? [{ system_role_id: actingRole, acting: true, expires_at: endOfDayIso(actingUntil) }] : [])];
@@ -143,18 +155,19 @@ function WizardBody({ onClose, teams }: { onClose: () => void; teams: { id: stri
     // Someone who already signed up (pending activation) — apply everything now.
     const { data: existingProfile } = await sb.from("profiles").select("id,is_active,full_name").ilike("email", emailNorm).maybeSingle();
     if (existingProfile) {
-      const { error } = await sb.from("profiles").update({
+      const { data: saved, error } = await sb.from("profiles").update({
         full_name: fullName.trim(), phone: phone.trim() || null, avatar_url: avatarUrl.trim() || null, role: level, department_id: departmentId || null, team_id: teamId || null, designation: designation.trim() || null,
         manager_id: managerId || null, secondary_manager_id: secondaryId || null, functional_manager_id: functionalId || null, joined_at: joinedOn || null, probation_ends_on: probationEnds || null,
         ...(existingProfile.is_active ? {} : { is_active: true }),
-      }).eq("id", existingProfile.id);
-      if (error) { setBusy(false); toast.push(error.message, "danger"); return; }
+      }).eq("id", existingProfile.id).select("id, role, is_active").maybeSingle();
+      if (error) { toast.push(saveErrorMessage(error.message), "danger"); return; }
+      if (!saved) { toast.push(NOT_SAVED_PERMISSION, "danger"); return; }
+      if (saved.role !== level || !saved.is_active) toast.push("Only executives and above can set the level or activate an account — those parts were not applied.", "danger");
       const uid = existingProfile.id;
       const errs: string[] = [];
       if (roleRows.length) { const { error: e } = await sb.from("user_roles").upsert(roleRows.map((r) => ({ ...r, user_id: uid, granted_by: profile.id })), { onConflict: "user_id,system_role_id" }); if (e) errs.push(`roles: ${e.message}`); }
       if (overrideRows.length) { const { error: e } = await sb.from("permission_overrides").upsert(overrideRows.map((r) => ({ ...r, user_id: uid, set_by: profile.id })), { onConflict: "user_id,perm" }); if (e) errs.push(`permissions: ${e.message}`); }
       if (screenRows.length) { const { error: e } = await sb.from("screen_rules").upsert(screenRows.map((r) => ({ ...r, org_id: profile.org_id!, scope: "user", scope_id: uid, set_by: profile.id })), { onConflict: "org_id,scope,scope_id,screen_key" }); if (e) errs.push(`screens: ${e.message}`); }
-      setBusy(false);
       if (errs.length) toast.push(`Profile updated, but some settings were refused — ${errs.join(" · ")}`, "danger");
       else toast.push(`${fullName.trim()} is set up`, "success");
       setResult({ mode: "applied", name: fullName.trim() });
@@ -163,8 +176,10 @@ function WizardBody({ onClose, teams }: { onClose: () => void; teams: { id: stri
     }
 
     // Pure invite: the invite pre-activates the account on first sign-in; role/screen setup is finished from the Employee Command Center.
-    const { error } = await sb.from("invites").insert({ org_id: profile.org_id, email: emailNorm, full_name: fullName.trim(), role: level, department_id: departmentId || null, designation: designation.trim() || null, manager_id: managerId || null, invited_by: profile.id });
-    if (error) { setBusy(false); toast.push(error.message.includes("duplicate") ? "An invite for this email already exists" : error.message, "danger"); return; }
+    // No org_id: the column defaults to current_org(), the company being worked in — profile.org_id
+    // is the person's home company and filed invites in the wrong one after a workspace switch.
+    const { error } = await sb.from("invites").insert({ email: emailNorm, full_name: fullName.trim(), role: level, department_id: departmentId || null, designation: designation.trim() || null, manager_id: managerId || null, invited_by: profile.id });
+    if (error) { toast.push(error.message.includes("duplicate") ? "An invite for this email already exists" : saveErrorMessage(error.message), "danger"); return; }
     const plan: string[] = [];
     if (phone.trim()) plan.push(`Phone: ${phone.trim()}`);
     if (teamId) plan.push(`Team: ${teams.find((t) => t.id === teamId)?.name || teamId}`);
@@ -181,7 +196,6 @@ function WizardBody({ onClose, teams }: { onClose: () => void; teams: { id: stri
       description: `${fullName.trim()} (${emailNorm}) was invited as ${ROLE_LABEL[level]}${designation ? ` — ${designation.trim()}` : ""}. Once they sign in for the first time, open Admin → People Ops → their row → Employee Command Center and apply:\n\n${plan.length ? plan.map((p) => `• ${p}`).join("\n") : "• Nothing extra planned — verify role, manager and screens."}`,
       tags: ["access-setup"],
     });
-    setBusy(false);
     if (taskErr) toast.push(`Invite created; the reminder task could not be created (${taskErr.message})`, "info");
     else toast.push(`Invite created for ${emailNorm}`, "success");
     setResult({ mode: "invited", name: fullName.trim() });
@@ -429,8 +443,9 @@ export function TriToggle({ value, onChange, labels }: { value: Tri; onChange: (
 export function RequestEmployeeForm({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const router = useRouter();
-  const { profile, departments } = useSession();
+  const { profile, departments, people } = useSession();
   const [name, setName] = React.useState("");
+  const [managerId, setManagerId] = React.useState(profile.id);
   const [designation, setDesignation] = React.useState("");
   const [departmentId, setDepartmentId] = React.useState(profile.department_id || "");
   const [level, setLevel] = React.useState<RoleLevel>("employee");
@@ -442,17 +457,22 @@ export function RequestEmployeeForm({ onClose }: { onClose: () => void }) {
   async function send() {
     if (!profile.org_id || !hr || !name.trim()) return;
     setBusy(true);
-    const { error } = await createClient().from("help_requests").insert({
+    try {
+      const { error } = await createClient().from("help_requests").insert({
       org_id: profile.org_id, department_id: hr.id, requester_id: profile.id, requester_department_id: profile.department_id, priority: "normal",
       title: `New employee request: ${name.trim()}${designation.trim() ? ` — ${designation.trim()}` : ""}`,
-      details: [`Requested by ${profile.full_name}.`, `Proposed designation: ${designation.trim() || "—"}`, `Department: ${departments.find((d) => d.id === departmentId)?.name || "—"}`, `Level: ${ROLE_LABEL[level]}`, start ? `Target start: ${start}` : null, "", why.trim()].filter((x) => x != null).join("\n"),
-      form_data: { kind: "new_employee", full_name: name.trim(), designation: designation.trim(), department_id: departmentId || null, role: level, start_on: start || null },
-    });
-    setBusy(false);
-    if (error) { toast.push(error.message, "danger"); return; }
-    toast.push("Request sent to HR — they will create the employee and tell you", "success");
-    onClose();
-    router.refresh();
+      details: [`Requested by ${profile.full_name}.`, `Proposed designation: ${designation.trim() || "—"}`, `Department: ${departments.find((d) => d.id === departmentId)?.name || "—"}`, `Level: ${ROLE_LABEL[level]}`, `Reports to: ${people.find((p) => p.id === managerId)?.full_name || "—"}`, start ? `Target start: ${start}` : null, "", why.trim()].filter((x) => x != null).join("\n"),
+      form_data: { kind: "new_employee", full_name: name.trim(), designation: designation.trim(), department_id: departmentId || null, role: level, manager_id: managerId || null, start_on: start || null },
+      });
+      if (error) { toast.push(saveErrorMessage(error.message), "danger"); return; }
+      toast.push("Request sent to HR — they will create the employee and tell you", "success");
+      onClose();
+      router.refresh();
+    } catch (err) {
+      toast.push(saveErrorMessage(err instanceof Error ? err.message : String(err)), "danger");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -466,8 +486,9 @@ export function RequestEmployeeForm({ onClose }: { onClose: () => void }) {
           <Field label="Designation"><Input value={designation} onChange={(e) => setDesignation(e.target.value)} placeholder="e.g. Content Writer" /></Field>
           <Field label="Level"><Select value={level} onChange={(e) => setLevel(e.target.value as RoleLevel)}>{ASSIGNABLE_LEVELS.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</Select></Field>
           <Field label="Department"><DepartmentPicker value={departmentId} onChange={setDepartmentId} /></Field>
+          <Field label="Reports to"><PersonPicker value={managerId} onChange={setManagerId} placeholder="Choose a manager…" /></Field>
           <Field label="Target start date"><Input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></Field>
-          <Field label="Why / context" className="sm:col-span-2"><Textarea rows={3} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Team, budget approval reference, who they will report to…" /></Field>
+          <Field label="Why / context" className="sm:col-span-2"><Textarea rows={3} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Team, budget approval reference…" /></Field>
         </div>
       </div>
     </Modal>

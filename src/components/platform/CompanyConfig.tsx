@@ -8,6 +8,8 @@ import { Button, Card, Field, Input, Select, Textarea, useToast } from "@/compon
 import { Switch } from "@/components/admin/AdminBits";
 import type { Json } from "@/lib/database.types";
 import { rpcError, type OrgRecord } from "./lib";
+import { CompanyLogoField } from "./CompanyLogo";
+import { saveErrorMessage } from "@/lib/saveErrors";
 
 const PLANS = ["custom", "starter", "standard", "enterprise"];
 const TIMEZONES = ["Asia/Kolkata", "Asia/Dubai", "Asia/Singapore", "Europe/London", "America/New_York", "UTC"];
@@ -78,7 +80,8 @@ export function CompanyConfig({ company, readOnly }: { company: OrgRecord; readO
     const limits: Record<string, number> = {};
     if (draft.storage_limit_mb) limits.storage_mb = Number(draft.storage_limit_mb);
     if (draft.employee_limit) limits.employees = Number(draft.employee_limit);
-    const { error } = await createClient()
+    try {
+    const { data: saved, error } = await createClient()
       .from("organizations")
       .update({
         name: draft.name.trim(),
@@ -99,14 +102,25 @@ export function CompanyConfig({ company, readOnly }: { company: OrgRecord; readO
         limits: limits as unknown as Json,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", company.id);
-    setSaving(false);
+      .eq("id", company.id)
+      .select("id")
+      .maybeSingle();
     if (error) {
-      toast.push(rpcError(error.message), "danger");
+      toast.push(saveErrorMessage(rpcError(error.message)), "danger");
+      return;
+    }
+    // A refused update matches zero rows and returns no error.
+    if (!saved) {
+      toast.push("Nothing was saved — you don't have permission to change this company.", "danger");
       return;
     }
     toast.push("Configuration saved", "success");
     router.refresh();
+    } catch (err) {
+      toast.push(saveErrorMessage(err instanceof Error ? err.message : String(err)), "danger");
+    } finally {
+      setSaving(false);
+    }
   }
 
   const ro = !!readOnly;
@@ -207,8 +221,11 @@ export function CompanyConfig({ company, readOnly }: { company: OrgRecord; readO
             <Palette size={12} /> Branding
           </div>
           <div className="space-y-[var(--s3)] mt-[var(--s3)]">
-            <Field label="Logo URL">
-              <Input disabled={ro} value={draft.logo_url} onChange={(e) => set("logo_url", e.target.value)} placeholder="https://…" />
+            <Field label="Logo">
+              <CompanyLogoField orgId={company.id} value={draft.logo_url} onChange={(url) => set("logo_url", url)} name={draft.name} accent={draft.accent_color} disabled={ro} />
+            </Field>
+            <Field label="…or logo address" hint="Optional. A direct link to an image file (ending in .png, .jpg or .webp), not a website.">
+              <Input disabled={ro} value={draft.logo_url} onChange={(e) => set("logo_url", e.target.value)} placeholder="https://…/logo.png" />
             </Field>
             <Field label="Accent colour" hint="Shown behind the company's initials in the workspace switcher.">
               <div className="flex items-center gap-2">

@@ -35,16 +35,42 @@ function bodySize(body: BodyInit | null | undefined): number {
   return Infinity; // a stream has no known size — do not risk the proxy's time limit
 }
 
+// A request that never answers used to leave every Save button spinning until the page was
+// reloaded: nothing below the form had a time limit, so the form's "stop loading" line never ran.
+// After this long the request fails like any other network error and the form shows a message.
+// Uploads are exempt — a large file on a slow connection can legitimately take longer.
+export const REQUEST_TIMEOUT_MS = 45_000;
+
+/** Run `send` with a signal that aborts after REQUEST_TIMEOUT_MS (or when the caller aborts).
+ *  The timer is cleared as soon as the response arrives. */
+function timed(input: RequestInfo | URL, init: RequestInit | undefined, send: (init: RequestInit) => Promise<Response>): Promise<Response> {
+  const callerSignal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    const err = new Error("the server took too long to answer");
+    err.name = "TimeoutError";
+    controller.abort(err);
+  }, REQUEST_TIMEOUT_MS);
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort(callerSignal.reason);
+    else callerSignal.addEventListener("abort", () => controller.abort(callerSignal.reason), { once: true });
+  }
+  return send({ ...init, signal: controller.signal }).finally(() => clearTimeout(timer));
+}
+
 /** `fetch` for the browser Supabase client: same request, sent via `/sb` unless it is a large upload. */
 export const proxiedFetch: typeof fetch = (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  const target = viaProxy(url);
-  if (target === url) return fetch(input, init);
-
   const method = (init?.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
   const isUpload = url.includes("/storage/v1/upload/") ||
     (url.includes("/storage/v1/object/") && (method === "POST" || method === "PUT"));
-  if (isUpload && bodySize(init?.body) > DIRECT_UPLOAD_BYTES) return fetch(input, init);
 
-  return input instanceof Request ? fetch(new Request(target, input), init) : fetch(target, init);
+  const target = viaProxy(url);
+  if (isUpload) {
+    if (target === url || bodySize(init?.body) > DIRECT_UPLOAD_BYTES) return fetch(input, init);
+    return input instanceof Request ? fetch(new Request(target, input), init) : fetch(target, init);
+  }
+
+  if (target === url) return timed(input, init, (opts) => fetch(input, opts));
+  return timed(input, init, (opts) => input instanceof Request ? fetch(new Request(target, input), opts) : fetch(target, opts));
 };

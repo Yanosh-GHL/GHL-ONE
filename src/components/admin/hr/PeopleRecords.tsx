@@ -1,5 +1,6 @@
 "use client";
 
+import { saveErrorMessage, NOT_SAVED_PERMISSION } from "@/lib/saveErrors";
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -225,7 +226,8 @@ function PersonDrawer({ person, data, onClose, onAction }: { person: HrPerson; d
   async function save() {
     setBusy(true);
     const supabase = createClient();
-    const { error } = await supabase.from("profiles").update({
+    try {
+    const { data: saved, error } = await supabase.from("profiles").update({
       designation: designation.trim() || null,
       department_id: departmentId || null,
       team_id: teamId || null,
@@ -243,8 +245,10 @@ function PersonDrawer({ person, data, onClose, onAction }: { person: HrPerson; d
       qualifications: qualifications.trim() || null,
       responsibilities: responsibilities.trim() || null,
       ...(admin && !self ? { is_active: active } : {}),
-    }).eq("id", person.id);
-    if (error) { setBusy(false); toast.push(error.message, "danger"); return; }
+    }).eq("id", person.id).select("id, department_id, manager_id").maybeSingle();
+    if (error) { toast.push(saveErrorMessage(error.message), "danger"); return; }
+    /* A refused update matches zero rows and returns no error — never report that as saved. */
+    if (!saved) { toast.push(NOT_SAVED_PERMISSION, "danger"); return; }
     if (privDirty) {
       const { error: e2 } = await supabase.from("profiles_private").upsert({
         user_id: person.id,
@@ -254,12 +258,16 @@ function PersonDrawer({ person, data, onClose, onAction }: { person: HrPerson; d
         date_of_birth: priv.dob || null,
         notes: priv.notes.trim() || null,
       }, { onConflict: "user_id" });
-      if (e2) { setBusy(false); toast.push(`Record saved, but the private record was not: ${e2.message}`, "danger"); router.refresh(); return; }
+      if (e2) { toast.push(`Record saved, but the private record was not: ${saveErrorMessage(e2.message)}`, "danger"); router.refresh(); return; }
     }
-    setBusy(false);
     toast.push(`${person.full_name} updated`, "success");
     onClose();
     router.refresh();
+    } catch (err) {
+      toast.push(saveErrorMessage(err instanceof Error ? err.message : String(err)), "danger");
+    } finally {
+      setBusy(false);
+    }
   }
 
   const actions: { kind: QuickAction; label: string; icon: React.ReactNode; danger?: boolean }[] = [
