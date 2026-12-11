@@ -74,7 +74,7 @@ export function AcademyClient({ data }: { data: AcademyData }) {
 
   function go(t: TabKey) {
     setTab(t);
-    router.replace(t === "catalogue" ? "/academy" : `/academy?tab=${t}`, { scroll: false });
+    window.history.replaceState(null, "", t === "catalogue" ? "/academy" : `/academy?tab=${t}`);
   }
 
   return (

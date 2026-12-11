@@ -1,9 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
 import { ArrowRightLeft, Briefcase, ClipboardCheck, FileText, Laptop, LogOut, Users, Workflow } from "lucide-react";
-import { Tabs } from "@/components/ui";
+import { Tabs, TabPanel } from "@/components/ui";
 import { PeopleRecords } from "./PeopleRecords";
 import { WorkflowsView } from "./Workflows";
 import { TransfersView } from "./TransfersRoles";
@@ -16,7 +15,6 @@ import { daysUntil, todayIso, type HrData, type HrView } from "./lib";
 
 /** People Operations console — `/admin?tab=hr&view=<view>`. */
 export function HrConsole({ data, perms, view, run, user }: { data: HrData; perms: string[]; view: HrView; run?: string | null; user?: string | null }) {
-  const router = useRouter();
   const [current, setCurrent] = React.useState<HrView>(view);
   const [today] = React.useState(() => todayIso());
 
@@ -41,21 +39,21 @@ export function HrConsole({ data, perms, view, run, user }: { data: HrData; perm
 
   function go(v: HrView) {
     setCurrent(v);
-    router.replace(`/admin?tab=hr&view=${v}`, { scroll: false });
+    window.history.replaceState(null, "", `/admin?tab=hr&view=${v}`);
   }
 
   return (
     <div className="space-y-[var(--s4)]">
       <Tabs<HrView> tabs={tabs} value={current} onChange={go} />
-      <div key={current} className="anim-fade-in">
-        {current === "people" && <PeopleRecords data={data} perms={perms} initialUser={user || undefined} />}
-        {current === "onboarding" && <WorkflowsView runs={data.runs} templates={data.templates} people={data.people} perms={perms} initialRun={run} showTemplates />}
-        {current === "transfers" && <TransfersView data={data} perms={perms} />}
-        {current === "probation" && <ProbationView data={data} />}
-        {current === "offboarding" && <OffboardingView data={data} />}
-        {current === "assets" && <AssetsView data={data} initialTab={counts.assets > 0 && !data.assets.length ? "requests" : undefined} />}
-        {current === "documents" && <DocumentsView data={data} initialUser={user || undefined} />}
-        {current === "ats" && <RecruitmentView data={data} perms={perms} />}
+      <div>
+        <TabPanel active={current === "people"}><PeopleRecords data={data} perms={perms} initialUser={user || undefined} /></TabPanel>
+        <TabPanel active={current === "onboarding"}><WorkflowsView runs={data.runs} templates={data.templates} people={data.people} perms={perms} initialRun={run} showTemplates /></TabPanel>
+        <TabPanel active={current === "transfers"}><TransfersView data={data} perms={perms} /></TabPanel>
+        <TabPanel active={current === "probation"}><ProbationView data={data} /></TabPanel>
+        <TabPanel active={current === "offboarding"}><OffboardingView data={data} /></TabPanel>
+        <TabPanel active={current === "assets"}><AssetsView data={data} initialTab={counts.assets > 0 && !data.assets.length ? "requests" : undefined} /></TabPanel>
+        <TabPanel active={current === "documents"}><DocumentsView data={data} initialUser={user || undefined} /></TabPanel>
+        <TabPanel active={current === "ats"}><RecruitmentView data={data} perms={perms} /></TabPanel>
       </div>
     </div>
   );

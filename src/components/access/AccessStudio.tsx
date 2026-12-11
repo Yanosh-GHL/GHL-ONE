@@ -52,7 +52,6 @@ export function AccessStudio({
   catalogue: PermissionRow[];
   initialTab?: string;
 }) {
-  const router = useRouter();
   const [tab, setTab] = React.useState<Tab>(
     (["roles", "people", "permissions", "companies", "review", "audit"] as const).includes(initialTab as Tab) ? (initialTab as Tab) : "roles"
   );
@@ -76,7 +75,7 @@ export function AccessStudio({
           { key: "audit", label: "Audit log" },
         ]}
         value={tab}
-        onChange={(t) => { setTab(t); router.replace(`/platform/access?tab=${t}`); }}
+        onChange={(t) => { setTab(t); window.history.replaceState(null, "", `/platform/access?tab=${t}`); }}
         className="mb-[var(--s3)]"
       />
 

@@ -1,4 +1,4 @@
-import { getSession } from "@/lib/session";
+import { getAuthUser, getSession } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import { isAdminRole, type Tables } from "@/lib/utils";
 import { AdminShell, type ControlPlaneData, type OrgControlSlices } from "@/components/admin/AdminShell";
@@ -67,13 +67,17 @@ async function loadHrData(supabase: Awaited<ReturnType<typeof createClient>>, fu
 }
 
 export default async function AdminPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const session = await getSession();
-  const sp = await searchParams;
-  const role = session.profile.role;
   const supabase = await createClient();
-
-  // Effective admin permissions: admin-level roles get everything; otherwise the union of active admin_assignments.
-  const { data: myAssignments } = await supabase.from("admin_assignments").select("id,expires_at,admin_role_id,role:admin_roles(permissions)").eq("user_id", session.userId);
+  // The user id comes from the token (no round trip), so the assignments read runs alongside the
+  // session check instead of after it. With no token, getSession() redirects to /login.
+  const uid = (await getAuthUser())?.id ?? (await getSession()).userId;
+  const [session, sp, { data: myAssignments }] = await Promise.all([
+    getSession(),
+    searchParams,
+    // Effective admin permissions: admin-level roles get everything; otherwise the union of active admin_assignments.
+    supabase.from("admin_assignments").select("id,expires_at,admin_role_id,role:admin_roles(permissions)").eq("user_id", uid),
+  ]);
+  const role = session.profile.role;
   const { nowMs, nowIso, in7d, stale } = timeWindow();
   const perms = isAdminRole(role)
     ? ["*"]

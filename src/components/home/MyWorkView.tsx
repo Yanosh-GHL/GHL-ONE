@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { isToday, isPast, isTomorrow, differenceInCalendarDays } from "date-fns";
 import { AtSign, CheckSquare, FolderKanban, Hourglass, ListChecks, Plus, Sun, Video, Zap } from "lucide-react";
-import { Button, Card, CardHeader, EmptyState, Modal, PageHeader, Pill, Progress, Tabs, Avatar } from "@/components/ui";
+import { Button, Card, CardHeader, EmptyState, Modal, PageHeader, Pill, Progress, Tabs, TabPanel, Avatar } from "@/components/ui";
 import { TaskRow, PersonChip, type TaskRowData } from "@/components/tasks/TaskBits";
 import { QuickTaskForm } from "@/components/tasks/QuickTaskForm";
 import { useSession, usePerson } from "@/components/providers/SessionProvider";
@@ -80,8 +80,8 @@ export function MyWorkView({ userId, tasks, waitingOnMe, approvals, mentions, pr
 
       <Tabs tabs={tabs} value={tab} onChange={setTab} className="mb-3" />
 
-      <div className="anim-fade-in" key={tab}>
-        {tab === "today" && (
+      <div>
+        <TabPanel active={tab === "today"}>
           <Section>
             <div className="mb-3"><Standup compact /></div>
             {today.length > 0 && (
@@ -111,9 +111,9 @@ export function MyWorkView({ userId, tasks, waitingOnMe, approvals, mentions, pr
               <EmptyState icon={<Sun size={18} />} title="Nothing due today" hint={meetingsToday.length ? "No tasks due — just the meetings above. Your next items are under Next." : "Your next items are under Next. Enjoy the focus time."} className={meetingsToday.length ? "mt-3" : undefined} />
             )}
           </Section>
-        )}
+        </TabPanel>
 
-        {tab === "next" && (
+        <TabPanel active={tab === "next"}>
           <Section>
             {next.length === 0 ? (
               <EmptyState icon={<ListChecks size={18} />} title="No upcoming work" hint="When something is assigned to you it appears here, ordered by deadline." />
@@ -128,15 +128,15 @@ export function MyWorkView({ userId, tasks, waitingOnMe, approvals, mentions, pr
               </List>
             )}
           </Section>
-        )}
+        </TabPanel>
 
-        {tab === "urgent" && (
+        <TabPanel active={tab === "urgent"}>
           <Section>
             {urgent.length === 0 ? <EmptyState icon={<Zap size={18} />} title="No urgent requests" hint="Critical and urgent tasks assigned to you show here." /> : <List>{urgent.map((t) => <TaskRow key={t.id} task={t} />)}</List>}
           </Section>
-        )}
+        </TabPanel>
 
-        {tab === "waiting" && (
+        <TabPanel active={tab === "waiting"}>
           <div className="grid lg:grid-cols-2 gap-3">
             <div className="lg:col-span-2"><WaitingOnMe title="Everything waiting on you" compact /></div>
             <Card>
@@ -154,9 +154,9 @@ export function MyWorkView({ userId, tasks, waitingOnMe, approvals, mentions, pr
               </Card>
             )}
           </div>
-        )}
+        </TabPanel>
 
-        {tab === "approvals" && (
+        <TabPanel active={tab === "approvals"}>
           <Section>
             {approvals.length === 0 ? (
               <EmptyState icon={<CheckSquare size={18} />} title="No approvals waiting for you" />
@@ -179,9 +179,9 @@ export function MyWorkView({ userId, tasks, waitingOnMe, approvals, mentions, pr
               </List>
             )}
           </Section>
-        )}
+        </TabPanel>
 
-        {tab === "mentions" && (
+        <TabPanel active={tab === "mentions"}>
           <Section>
             {mentions.length === 0 ? (
               <EmptyState icon={<AtSign size={18} />} title="No mentions" hint="When someone @mentions you in chat it shows here." />
@@ -193,11 +193,11 @@ export function MyWorkView({ userId, tasks, waitingOnMe, approvals, mentions, pr
               </List>
             )}
           </Section>
-        )}
+        </TabPanel>
 
-        {tab === "commitments" && <MyCommitments />}
+        <TabPanel active={tab === "commitments"}><MyCommitments /></TabPanel>
 
-        {tab === "projects" && (
+        <TabPanel active={tab === "projects"}>
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 stagger">
             {projects.length === 0 && <EmptyState icon={<FolderKanban size={18} />} title="You are not on any project yet" className="sm:col-span-2 lg:col-span-3" />}
             {projects.map((p) => (
@@ -217,7 +217,7 @@ export function MyWorkView({ userId, tasks, waitingOnMe, approvals, mentions, pr
               </Link>
             ))}
           </div>
-        )}
+        </TabPanel>
       </div>
 
       <Modal open={newOpen} onClose={() => setNewOpen(false)} title="New task">

@@ -121,6 +121,8 @@ export function AdminShell({ tab, people, invites, departments, teams, org, proj
   };
   const allowedTabs = ADMIN_TABS.filter(allowed).map((key) => ({ key, ...labels[key] }));
   const current = allowedTabs.some((t) => t.key === tab) ? tab : allowedTabs[0]?.key;
+  const [switching, startTransition] = React.useTransition();
+  const [shownTab, setShownTab] = React.useOptimistic(current);
 
   return (
     <div className="page page-wide">
@@ -130,7 +132,14 @@ export function AdminShell({ tab, people, invites, departments, teams, org, proj
       ) : (
         <>
           <GovernanceStrip g={governance} allowed={allowed} />
-          <Tabs tabs={allowedTabs} value={current} onChange={(k) => router.replace(`/admin?tab=${k}`)} className="mb-[var(--s4)]" />
+          {/* Each admin tab's data is loaded by the server for that tab, so switching still waits for it —
+              but the clicked tab is highlighted at once and a bar shows it is loading, instead of nothing
+              happening until the server answers. */}
+          <Tabs tabs={allowedTabs} value={shownTab} onChange={(k) => startTransition(() => { setShownTab(k); router.replace(`/admin?tab=${k}`); })} className="mb-1" />
+          <div className="h-[2px] mb-[calc(var(--s4)-6px)] overflow-hidden rounded-full" aria-hidden={!switching}>
+            {switching && <div className="h-full w-1/3 bg-[var(--brand)] rounded-full animate-pulse" />}
+          </div>
+          {switching && <span className="sr-only" role="status">Loading…</span>}
           {current === "now" && <CompanyNow initial={plane.companyNow} initialCollab={plane.collab} />}
           {current === "people" && <PeopleAdmin people={people} />}
           {current === "invites" && <InvitesAdmin invites={invites} />}

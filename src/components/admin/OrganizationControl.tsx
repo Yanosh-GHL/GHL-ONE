@@ -7,7 +7,7 @@ import {
   Activity, AlertTriangle, ArrowRight, Building2, Check, Crown, Eye, FolderKanban, GraduationCap, History, KeyRound, LayoutGrid, ListChecks, Lock, LockOpen, MonitorSmartphone, Network, Pencil, Plus, RefreshCw, ScrollText, ShieldAlert, ShieldCheck, Siren, Snowflake, Sun, Undo2, Users, X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { Button, Card, CardHeader, EmptyState, Field, Input, Modal, PageHeader, Pill, Progress, Select, Spinner, Tabs, Textarea, useToast } from "@/components/ui";
+import { Button, Card, CardHeader, EmptyState, Field, Input, Modal, PageHeader, Pill, Progress, Select, Spinner, Tabs, TabPanel, Textarea, useToast } from "@/components/ui";
 import { DepartmentPicker, PersonPicker } from "@/components/pickers";
 import { useSession, usePerson } from "@/components/providers/SessionProvider";
 import { useSeen } from "@/components/providers/ActivityProvider";
@@ -62,7 +62,7 @@ export function OrganizationControl({ data, tab: initialTab, proposal }: { data:
   useSeen("nav:/admin");
   const [tab, setTab] = React.useState<OrgTab>(initialTab);
   const canSecurity = data.isPrimary || hasPerm(data.perms, "security.manage");
-  const go = (t: OrgTab) => { setTab(t); router.replace(`/admin/organization?tab=${t}`, { scroll: false }); };
+  const go = (t: OrgTab) => { setTab(t); window.history.replaceState(null, "", `/admin/organization?tab=${t}`); };
 
   const labels: Record<OrgTab, React.ReactNode> = {
     health: <span className="inline-flex items-center gap-1.5"><Activity size={13} /> Health</span>, people: <span className="inline-flex items-center gap-1.5"><Users size={13} /> People</span>, structure: <span className="inline-flex items-center gap-1.5"><Network size={13} /> Structure</span>,
@@ -76,49 +76,63 @@ export function OrganizationControl({ data, tab: initialTab, proposal }: { data:
       <PageHeader eyebrow="Company" title={<span className="inline-flex items-center gap-2"><Crown size={22} className="text-[var(--brand)]" /> Organization Control</span>} subtitle="One place to see and steer people, structure, roles, screens, policies and security — with an undo trail." actions={<Link href="/admin" className="btn btn-secondary btn-sm">Admin console <ArrowRight size={13} /></Link>} />
       {proposal ? <BuddyProposalBanner proposal={proposal} onDismiss={() => router.replace(`/admin/organization?tab=${tab}`, { scroll: false })} /> : null}
       <Tabs<OrgTab> tabs={ORG_TABS.map((k) => ({ key: k, label: labels[k] }))} value={tab} onChange={go} className="mb-[var(--s4)]" />
-      <div key={tab} className="anim-fade-in">
-        {tab === "health" && <HealthTab />}
-        {tab === "people" && <LinkGrid items={[
+      <div>
+        <TabPanel active={tab === "health"}><HealthTab /></TabPanel>
+        <TabPanel active={tab === "people"}>
+          <LinkGrid items={[
           { href: "/admin?tab=hr&view=people", title: "People Ops", hint: "Employee records, Employee Command Center, add & import", icon: <Users size={16} /> },
           { href: "/admin?tab=invites", title: "Invites", hint: "Pending invitations", icon: <Plus size={16} /> },
           { href: "/admin?tab=hr&view=transfers", title: "Transfers & roles", hint: "Proposals waiting to be applied", icon: <ArrowRight size={16} /> },
           { href: "/admin?tab=hr&view=probation", title: "Probation", hint: "Reviews due and overdue", icon: <ListChecks size={16} /> },
           { href: "/admin?tab=workflows", title: "Workflows", hint: "Onboarding, offboarding, transfer runs", icon: <FolderKanban size={16} /> },
           { href: "/people/team", title: "My team", hint: "Direct and indirect reports today", icon: <Users size={16} /> },
-        ]} />}
-        {tab === "structure" && <LinkGrid items={[
+        ]} />
+        </TabPanel>
+        <TabPanel active={tab === "structure"}>
+          <LinkGrid items={[
           { href: "/admin?tab=structure", title: "Reporting tree", hint: "Org chart editor, orphans, span of control, team leads", icon: <Network size={16} /> },
           { href: "/admin?tab=departments", title: "Departments & teams", hint: "Heads, on-duty, service catalog", icon: <Building2 size={16} /> },
           { href: "/admin?tab=responsibilities", title: "Responsibilities", hint: "Who owns what, backups, continuity gaps", icon: <ListChecks size={16} /> },
           { href: "/people?view=org", title: "Org chart", hint: "Public view", icon: <Eye size={16} /> },
-        ]} />}
-        {tab === "roles" && <LinkGrid items={[
+        ]} />
+        </TabPanel>
+        <TabPanel active={tab === "roles"}>
+          <LinkGrid items={[
           { href: "/admin?tab=roles", title: "System roles & admin roles", hint: "Catalogue, holders, level defaults, department defaults", icon: <ShieldCheck size={16} /> },
           { href: "/admin?tab=hr&view=people", title: "Per-person roles", hint: "Open a person → Role tab", icon: <Crown size={16} /> },
-        ]} />}
-        {tab === "screens" && <LinkGrid items={[
+        ]} />
+        </TabPanel>
+        <TabPanel active={tab === "screens"}>
+          <LinkGrid items={[
           { href: "/admin?tab=screens", title: "Screen Access Manager", hint: "Matrix, preview-as, test access, screen designer", icon: <LayoutGrid size={16} /> },
           { href: "/admin?tab=features", title: "Feature flags", hint: "Modules on / off per department", icon: <Lock size={16} /> },
-        ]} />}
-        {tab === "permissions" && <LinkGrid items={[
+        ]} />
+        </TabPanel>
+        <TabPanel active={tab === "permissions"}>
+          <LinkGrid items={[
           { href: "/admin?tab=access", title: "Access requests, grants, reviews & findings", hint: "Approve, revoke, recertify", icon: <KeyRound size={16} /> },
           { href: "/admin?tab=visibility", title: "Visibility", hint: "Who can see what · explain access · view-as", icon: <Eye size={16} /> },
           { href: "/admin?tab=security", title: "Security center", hint: "Events, guests, expiring grants", icon: <ShieldAlert size={16} /> },
-        ]} />}
-        {tab === "policies" && <PoliciesTab data={data} />}
-        {tab === "emergency" && <EmergencyTab data={data} canSecurity={canSecurity} />}
-        {tab === "sessions" && <SessionsTab canSecurity={canSecurity} me={profile.id} />}
-        {tab === "config" && <ConfigHistoryTab canUndo={canSecurity || hasPerm(data.perms, "system.manage")} />}
-        {tab === "activity" && <LinkGrid items={[
+        ]} />
+        </TabPanel>
+        <TabPanel active={tab === "policies"}><PoliciesTab data={data} /></TabPanel>
+        <TabPanel active={tab === "emergency"}><EmergencyTab data={data} canSecurity={canSecurity} /></TabPanel>
+        <TabPanel active={tab === "sessions"}><SessionsTab canSecurity={canSecurity} me={profile.id} /></TabPanel>
+        <TabPanel active={tab === "config"}><ConfigHistoryTab canUndo={canSecurity || hasPerm(data.perms, "system.manage")} /></TabPanel>
+        <TabPanel active={tab === "activity"}>
+          <LinkGrid items={[
           { href: "/admin?tab=now", title: "Company Now", hint: "Live pulse and collaboration map", icon: <Activity size={16} /> },
           { href: "/workforce", title: "Workforce Live", hint: "Attendance, breaks, coverage", icon: <Users size={16} /> },
           { href: "/command", title: "Command Center", hint: "Workload, risks, reports", icon: <Crown size={16} /> },
-        ]} />}
-        {tab === "audit" && <LinkGrid items={[
+        ]} />
+        </TabPanel>
+        <TabPanel active={tab === "audit"}>
+          <LinkGrid items={[
           { href: "/admin?tab=audit", title: "Audit log", hint: "Every recorded action with before / after", icon: <ScrollText size={16} /> },
           { href: "/admin/organization?tab=config", title: "Config history", hint: "Role, screen, permission and flag changes — undoable", icon: <History size={16} /> },
           { href: "/admin?tab=security", title: "Security trail", hint: "security.* and access.* actions", icon: <ShieldAlert size={16} /> },
-        ]} />}
+        ]} />
+        </TabPanel>
       </div>
     </div>
   );

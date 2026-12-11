@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { PageHeader, Tabs } from "@/components/ui";
 import { useSession } from "@/components/providers/SessionProvider";
 import { Blink, useSeen } from "@/components/providers/ActivityProvider";
@@ -33,7 +33,6 @@ export type AttendanceData = {
 
 export function AttendanceClient({ data }: { data: AttendanceData }) {
   const { profile } = useSession();
-  const router = useRouter();
   const sp = useSearchParams();
   useSeen("nav:/attendance");
   const lead = isLeadPlus(profile.role) || data.hasAttendancePerm;
@@ -57,7 +56,7 @@ export function AttendanceClient({ data }: { data: AttendanceData }) {
     setTab(t);
     const q = new URLSearchParams(sp.toString());
     if (t === "me") q.delete("tab"); else q.set("tab", t);
-    router.replace(`/attendance${q.size ? `?${q}` : ""}`, { scroll: false });
+    window.history.replaceState(null, "", `/attendance${q.size ? `?${q}` : ""}`);
   }
 
   const tabs: { key: TabKey; label: React.ReactNode; count?: number }[] = [

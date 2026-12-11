@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AlertTriangle, ArrowRightLeft, ChevronRight, ExternalLink, FolderKanban, Lock, MessageSquare, Pencil, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { Avatar, Button, Card, EmptyState, Field, Modal, Stat, Tabs, Textarea, useToast } from "@/components/ui";
+import { Avatar, Button, Card, EmptyState, Field, Modal, Stat, Tabs, TabPanel, Textarea, useToast } from "@/components/ui";
 import { PersonPicker } from "@/components/pickers";
 import { useSession } from "@/components/providers/SessionProvider";
 import { PersonChip } from "@/components/tasks/TaskBits";
@@ -62,7 +62,7 @@ export function DepartmentWorkspace({ data }: { data: DepartmentWorkspaceData })
 
   function go(t: Tab) {
     setTab(t);
-    router.replace(t === "overview" ? pathname : `${pathname}?tab=${t}`, { scroll: false });
+    window.history.replaceState(null, "", t === "overview" ? pathname : `${pathname}?tab=${t}`);
   }
   async function saveDept(e: React.FormEvent) {
     e.preventDefault();
@@ -120,8 +120,8 @@ export function DepartmentWorkspace({ data }: { data: DepartmentWorkspaceData })
         className="-mx-[var(--s4)] px-[var(--s4)] lg:-mx-[var(--s5)] lg:px-[var(--s5)] sticky top-[var(--topbar-h)] z-20 sticky-subbar"
       />
 
-      <div className="anim-fade-in" key={tab}>
-        {tab === "overview" && (
+      <div>
+        <TabPanel active={tab === "overview"}>
           <div className="space-y-[var(--s4)]">
             <DepartmentStatusPanel d={d} canEdit={canRunDept} />
 
@@ -182,35 +182,35 @@ export function DepartmentWorkspace({ data }: { data: DepartmentWorkspaceData })
               </Card>
             </div>
           </div>
-        )}
+        </TabPanel>
 
-        {tab === "tasks" && (
+        <TabPanel active={tab === "tasks"}>
           <TaskListView tasks={data.tasks} defaults={{ department_id: d.id }} emptyHint={`No tasks in ${d.name} yet. Create one and it appears in the ${stages ? "workflow" : "pipeline"} above.`} />
-        )}
+        </TabPanel>
 
-        {tab === "projects" && (
-          data.projects.length === 0 ? <Card><EmptyState icon={<FolderKanban size={18} />} title="No projects" hint="Projects assigned to this department will appear here." action={<Link href="/projects/new" className="btn btn-primary btn-sm">New project</Link>} /></Card>
-            : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 stagger">{data.projects.map((p) => <ProjectCard key={p.id} p={p} />)}</div>
-        )}
+        <TabPanel active={tab === "projects"}>
+          {data.projects.length === 0 ? <Card><EmptyState icon={<FolderKanban size={18} />} title="No projects" hint="Projects assigned to this department will appear here." action={<Link href="/projects/new" className="btn btn-primary btn-sm">New project</Link>} /></Card>
+            : <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 stagger">{data.projects.map((p) => <ProjectCard key={p.id} p={p} />)}</div>}
+        </TabPanel>
 
-        {tab === "people" && <PeoplePanel members={data.members} workload={data.workload} tasks={data.tasks} canSeeAll={isLeadPlus(profile.role)} />}
+        <TabPanel active={tab === "people"}><PeoplePanel members={data.members} workload={data.workload} tasks={data.tasks} canSeeAll={isLeadPlus(profile.role)} /></TabPanel>
 
-        {tab === "channel" && (
-          data.channelId ? (
+        <TabPanel active={tab === "channel"}>
+          {data.channelId ? (
             <Link href={`/chat/${data.channelId}`} className="card card-hover p-[var(--s4)] flex items-center gap-3">
               <span className="w-10 h-10 rounded-[var(--radius-sm)] flex items-center justify-center text-white" style={{ background: d.color }}><MessageSquare size={18} /></span>
               <div className="min-w-0 flex-1"><div className="font-medium">Open #{d.slug}</div><div className="text-xs text-muted">The department channel — announcements, questions and quick coordination.</div></div>
               <ExternalLink size={16} className="text-muted" />
             </Link>
-          ) : <Card><EmptyState icon={<MessageSquare size={18} />} title="No department channel" hint="An admin can create one from Chat → New channel and link it to this department." /></Card>
-        )}
+          ) : <Card><EmptyState icon={<MessageSquare size={18} />} title="No department channel" hint="An admin can create one from Chat → New channel and link it to this department." /></Card>}
+        </TabPanel>
 
-        {tab === "files" && (
+        <TabPanel active={tab === "files"}>
           <div className="space-y-3">
             <AttachmentUploader departmentId={d.id} />
             <div className="card px-3 py-1"><AttachmentList files={data.files} emptyHint="Templates, guidelines and shared references for the department live here." /></div>
           </div>
-        )}
+        </TabPanel>
       </div>
 
       <Modal open={editOpen} onClose={() => setEditOpen(false)} title={`Edit ${d.name}`} width={480}>

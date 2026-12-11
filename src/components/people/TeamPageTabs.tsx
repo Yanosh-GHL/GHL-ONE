@@ -2,9 +2,9 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+
 import { CalendarRange, Network, Sunrise, Users } from "lucide-react";
-import { Card, CardHeader, EmptyState, PageHeader, Skeleton, Tabs } from "@/components/ui";
+import { Card, CardHeader, EmptyState, PageHeader, Skeleton, Tabs, TabPanel } from "@/components/ui";
 import { PersonChip } from "@/components/tasks/TaskBits";
 import { useSession } from "@/components/providers/SessionProvider";
 import { useSeen } from "@/components/providers/ActivityProvider";
@@ -20,19 +20,18 @@ type TabKey = "team" | "digest" | "capacity";
 /** `/people/team` — the manager's team view with tabs: roster (MyTeam), async standup digest, 7-day capacity per report. */
 export function TeamPageTabs({ tab: initial }: { tab?: string }) {
   const { profile } = useSession();
-  const router = useRouter();
   useSeen("nav:/people/team");
   useTouchModule("team");
   const [tab, setTab] = React.useState<TabKey>(initial === "digest" || initial === "capacity" ? initial : "team");
-  const go = (t: TabKey) => { setTab(t); router.replace(`/people/team?tab=${t}`, { scroll: false }); };
+  const go = (t: TabKey) => { setTab(t); window.history.replaceState(null, "", `/people/team?tab=${t}`); };
   return (
     <div className="page">
       <PageHeader eyebrow="People" title="My team" subtitle="Direct and indirect reports — availability, attendance today, open work, blockers and requests." actions={isManagerPlus(profile.role) ? <Link href="/admin?tab=structure" className="btn btn-secondary btn-sm"><Network size={14} /> Reporting tree</Link> : undefined} />
       <Tabs<TabKey> tabs={[{ key: "team", label: <span className="inline-flex items-center gap-1.5"><Users size={13} /> Team</span> }, { key: "digest", label: <span className="inline-flex items-center gap-1.5"><Sunrise size={13} /> Digest</span> }, { key: "capacity", label: <span className="inline-flex items-center gap-1.5"><CalendarRange size={13} /> Capacity</span> }]} value={tab} onChange={go} className="mb-[var(--s3)]" />
-      <div key={tab} className="anim-fade-in">
-        {tab === "team" && <MyTeam />}
-        {tab === "digest" && <TeamDigest departmentId={null} />}
-        {tab === "capacity" && <TeamCapacity />}
+      <div>
+        <TabPanel active={tab === "team"}><MyTeam /></TabPanel>
+        <TabPanel active={tab === "digest"}><TeamDigest departmentId={null} /></TabPanel>
+        <TabPanel active={tab === "capacity"}><TeamCapacity /></TabPanel>
       </div>
     </div>
   );

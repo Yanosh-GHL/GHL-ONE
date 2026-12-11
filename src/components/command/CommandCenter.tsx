@@ -70,7 +70,7 @@ export function CommandCenter(props: { initialTab?: string; pulse: Pulse; depart
         <PulseStrip pulse={pulse} />
       </div>
 
-      <Tabs tabs={tabs} value={tab} onChange={(t) => { setTab(t); router.replace(`/command?tab=${t}`); }} className="mb-3" />
+      <Tabs tabs={tabs} value={tab} onChange={(t) => { setTab(t); window.history.replaceState(null, "", `/command?tab=${t}`); }} className="mb-3" />
 
       {tab === "overview" && (
         <div className="grid lg:grid-cols-3 gap-[var(--s3)] stagger" key="ov">

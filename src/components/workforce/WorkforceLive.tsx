@@ -1,10 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Activity, AlertTriangle, CalendarRange, Coffee, BarChart3, Settings2, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { PageHeader, Tabs } from "@/components/ui";
+import { PageHeader, Tabs, TabPanel } from "@/components/ui";
 import { Blink, useSeen } from "@/components/providers/ActivityProvider";
 import type { BoardRow } from "@/components/attendance/attendanceUtils";
 import { PRIVACY_PRINCIPLE, type AttendanceSettings, type BreakPolicy, type BreakType, type CoverageRequirement, type ShiftLite, type WorkforceLiveData } from "./lib";
@@ -32,7 +32,6 @@ export type WorkforceData = {
 };
 
 export function WorkforceLive({ data, initialTab }: { data: WorkforceData; initialTab: WorkforceTab }) {
-  const router = useRouter();
   const sp = useSearchParams();
   useSeen(["nav:/workforce", "nav:/attendance"]);
   const [tab, setTab] = React.useState<WorkforceTab>(initialTab);
@@ -46,7 +45,7 @@ export function WorkforceLive({ data, initialTab }: { data: WorkforceData; initi
     setTab(t);
     const q = new URLSearchParams(sp.toString());
     if (t === "live") q.delete("tab"); else q.set("tab", t);
-    router.replace(`/workforce${q.size ? `?${q}` : ""}`, { scroll: false });
+    window.history.replaceState(null, "", `/workforce${q.size ? `?${q}` : ""}`);
   }
 
   const tabs: { key: WorkforceTab; label: React.ReactNode; count?: number }[] = [
@@ -66,13 +65,13 @@ export function WorkforceLive({ data, initialTab }: { data: WorkforceData; initi
         subtitle={<span className="inline-flex items-start gap-1.5"><ShieldCheck size={14} className="shrink-0 mt-0.5 text-success" /> {PRIVACY_PRINCIPLE}</span>}
       />
       <Tabs tabs={tabs} value={tab} onChange={go} className="mb-[var(--s3)]" />
-      <div key={tab} className="anim-fade-in">
-        {tab === "live" && <LiveTab initial={data.live} board={data.board} today={data.today} />}
-        {tab === "exceptions" && <ExceptionsTab today={data.today} canCorrect={data.canManage} />}
-        {tab === "coverage" && <CoverageTab today={data.today} initialRequirements={data.requirements} canEdit={data.canManage} />}
-        {tab === "breaks" && <BreaksTab initialTypes={data.breakTypes} initialPolicies={data.breakPolicies} shifts={data.shifts} canEdit={data.canEditBreaks} />}
-        {tab === "summary" && <SummaryTab today={data.today} />}
-        {tab === "settings" && data.canManage && <SettingsTab initial={data.settings} />}
+      <div>
+        <TabPanel active={tab === "live"}><LiveTab initial={data.live} board={data.board} today={data.today} /></TabPanel>
+        <TabPanel active={tab === "exceptions"}><ExceptionsTab today={data.today} canCorrect={data.canManage} /></TabPanel>
+        <TabPanel active={tab === "coverage"}><CoverageTab today={data.today} initialRequirements={data.requirements} canEdit={data.canManage} /></TabPanel>
+        <TabPanel active={tab === "breaks"}><BreaksTab initialTypes={data.breakTypes} initialPolicies={data.breakPolicies} shifts={data.shifts} canEdit={data.canEditBreaks} /></TabPanel>
+        <TabPanel active={tab === "summary"}><SummaryTab today={data.today} /></TabPanel>
+        <TabPanel active={tab === "settings"}>{data.canManage && <SettingsTab initial={data.settings} />}</TabPanel>
       </div>
     </div>
   );

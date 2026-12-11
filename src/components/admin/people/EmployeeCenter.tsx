@@ -7,7 +7,7 @@ import {
   Activity, BookOpen, Briefcase, Check, ClipboardList, Clock, Crown, ExternalLink, FileText, FolderKanban, History, KeyRound, Laptop, LayoutGrid, LifeBuoy, LogOut, MonitorSmartphone, Palmtree, Pencil, Plus, ScrollText, ShieldBan, ShieldCheck, Snowflake, Sun, Trash2, UserCog, Users, X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { Avatar, Button, EmptyState, Field, Input, Modal, Pill, Select, Spinner, Tabs, Textarea, useToast } from "@/components/ui";
+import { Avatar, Button, EmptyState, Field, Input, Modal, Pill, Select, Spinner, Tabs, TabPanel, Textarea, useToast } from "@/components/ui";
 import { PersonPicker } from "@/components/pickers";
 import { useSession } from "@/components/providers/SessionProvider";
 import { useSeen } from "@/components/providers/ActivityProvider";
@@ -113,22 +113,22 @@ export function EmployeeCenter({ person, data, perms, onClose, onAction }: { per
 
         <Tabs<CenterTab> tabs={TABS.map((t) => ({ key: t.key, label: <span className="inline-flex items-center gap-1.5">{t.icon} {t.label}</span> }))} value={tab} onChange={setTab} />
 
-        <div key={tab} className="anim-fade-in">
-          {tab === "overview" && <OverviewTab person={person} data={data} stage={stage} canHr={canHr} onChangeStatus={() => { setStatus(person.status); setReason(""); setModal("status"); }} onAction={onAction} />}
-          {tab === "role" && <RoleTab person={person} canHr={canHr} canSecurity={canSecurity} />}
-          {tab === "manager" && <ManagerTab person={person} canHr={canHr} />}
-          {tab === "screens" && <ScreensTab person={person} canEdit={canSecurity || admin || hasPerm(perms, "features.manage")} />}
-          {tab === "work" && <WorkTab person={person} />}
-          {tab === "attendance" && <AttendanceTab person={person} />}
-          {tab === "leave" && <LeaveTab person={person} />}
-          {tab === "files" && <FilesTab person={person} />}
-          {tab === "groups" && <GroupsTab person={person} />}
-          {tab === "training" && <TrainingTab person={person} />}
-          {tab === "assets" && <AssetsTab person={person} data={data} />}
-          {tab === "permissions" && <PermissionsTab person={person} canSecurity={canSecurity} />}
-          {tab === "activity" && <ActivityTab person={person} />}
-          {tab === "audit" && <AuditTab person={person} />}
-          {tab === "sessions" && <SessionsTab person={person} canSecurity={canSecurity} />}
+        <div>
+          <TabPanel active={tab === "overview"}><OverviewTab person={person} data={data} stage={stage} canHr={canHr} onChangeStatus={() => { setStatus(person.status); setReason(""); setModal("status"); }} onAction={onAction} /></TabPanel>
+          <TabPanel active={tab === "role"}><RoleTab person={person} canHr={canHr} canSecurity={canSecurity} /></TabPanel>
+          <TabPanel active={tab === "manager"}><ManagerTab person={person} canHr={canHr} /></TabPanel>
+          <TabPanel active={tab === "screens"}><ScreensTab person={person} canEdit={canSecurity || admin || hasPerm(perms, "features.manage")} /></TabPanel>
+          <TabPanel active={tab === "work"}><WorkTab person={person} /></TabPanel>
+          <TabPanel active={tab === "attendance"}><AttendanceTab person={person} /></TabPanel>
+          <TabPanel active={tab === "leave"}><LeaveTab person={person} /></TabPanel>
+          <TabPanel active={tab === "files"}><FilesTab person={person} /></TabPanel>
+          <TabPanel active={tab === "groups"}><GroupsTab person={person} /></TabPanel>
+          <TabPanel active={tab === "training"}><TrainingTab person={person} /></TabPanel>
+          <TabPanel active={tab === "assets"}><AssetsTab person={person} data={data} /></TabPanel>
+          <TabPanel active={tab === "permissions"}><PermissionsTab person={person} canSecurity={canSecurity} /></TabPanel>
+          <TabPanel active={tab === "activity"}><ActivityTab person={person} /></TabPanel>
+          <TabPanel active={tab === "audit"}><AuditTab person={person} /></TabPanel>
+          <TabPanel active={tab === "sessions"}><SessionsTab person={person} canSecurity={canSecurity} /></TabPanel>
         </div>
       </div>
 

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { CheckCheck, Flame, Inbox, KanbanSquare, LifeBuoy, ListPlus, Send, Siren, UserPlus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { Button, Card, EmptyState, PageHeader, Select, Tabs, useToast } from "@/components/ui";
+import { Button, Card, EmptyState, PageHeader, Select, Tabs, TabPanel, useToast } from "@/components/ui";
 import { DepartmentPicker, PersonPicker } from "@/components/pickers";
 import { useSession } from "@/components/providers/SessionProvider";
 import type { Json } from "@/lib/database.types";
@@ -76,7 +76,7 @@ export function HelpDesk({ data }: { data: HelpDeskData }) {
 
   function go(t: Tab) {
     setTab(t);
-    router.replace(t === "ask" ? pathname : `${pathname}?tab=${t}`, { scroll: false });
+    window.history.replaceState(null, "", t === "ask" ? pathname : `${pathname}?tab=${t}`);
   }
 
   const patch = React.useCallback((id: string, p: Partial<QueueRow>) => {
@@ -153,14 +153,14 @@ export function HelpDesk({ data }: { data: HelpDeskData }) {
       {lead && <WarRoomModal open={warRoom} onClose={() => setWarRoom(false)} />}
       <Tabs<Tab> tabs={tabs} value={tab} onChange={go} className="-mx-[var(--s4)] px-[var(--s4)] lg:-mx-[var(--s5)] lg:px-[var(--s5)] sticky top-[var(--topbar-h)] z-20 sticky-subbar" />
 
-      <div key={tab} className="anim-fade-in">
-        {tab === "ask" && (
+      <div>
+        <TabPanel active={tab === "ask"}>
           <Card className="p-[var(--s4)]">
             <ServiceForm availability={data.availability} services={data.services} initialDept={data.initialDept} initialService={data.initialService} />
           </Card>
-        )}
+        </TabPanel>
 
-        {tab === "mine" && (
+        <TabPanel active={tab === "mine"}>
           <Card>
             {mine.length === 0 ? (
               <EmptyState icon={<Inbox size={18} />} title="You have not asked for anything yet" hint="When you do, you can follow the status, the owner and the SLA here." action={<Button size="sm" variant="primary" onClick={() => go("ask")}><Send size={14} /> Ask a department</Button>} />
@@ -172,9 +172,9 @@ export function HelpDesk({ data }: { data: HelpDeskData }) {
               </div>
             )}
           </Card>
-        )}
+        </TabPanel>
 
-        {tab === "queue" && canQueue && (
+        <TabPanel active={tab === "queue"}>{canQueue && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               {manager && <DepartmentPicker value={dept} onChange={(v) => { setDept(v); setSvc(""); }} placeholder="All departments" className="!w-auto" />}
@@ -231,9 +231,9 @@ export function HelpDesk({ data }: { data: HelpDeskData }) {
               )}
             </Card>
           </div>
-        )}
+        )}</TabPanel>
 
-        {tab === "board" && manager && (
+        <TabPanel active={tab === "board"}>{manager && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <DepartmentPicker value={dept} onChange={setDept} placeholder="All departments" className="!w-auto" />
@@ -241,9 +241,9 @@ export function HelpDesk({ data }: { data: HelpDeskData }) {
             </div>
             <HelpBoard rows={rows.filter((r) => !dept || r.department_id === dept)} now={now} onMove={move} canMove />
           </div>
-        )}
+        )}</TabPanel>
 
-        {tab === "catalog" && manageable.length > 0 && <CatalogManager services={data.services} manageableDepartmentIds={manageable} />}
+        <TabPanel active={tab === "catalog"}>{manageable.length > 0 && <CatalogManager services={data.services} manageableDepartmentIds={manageable} />}</TabPanel>
       </div>
 
       {isInternal(profile.role) && <IncidentsList />}

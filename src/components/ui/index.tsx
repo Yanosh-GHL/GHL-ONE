@@ -201,6 +201,20 @@ export function Tabs<T extends string>({ tabs, value, onChange, className }: { t
   );
 }
 
+/**
+ * One tab's content. Rendered the first time its tab is opened, then kept alive while another tab
+ * is shown: React's <Activity> hides it, keeps its state (a half-typed form, scroll position,
+ * loaded data) and pauses its effects — realtime subscriptions and polls stop while it is hidden
+ * and run again when it is shown. Before this, `{tab === "x" && …}` threw a tab away on every
+ * switch, so coming back to it rebuilt it and fetched everything again.
+ */
+export function TabPanel({ active, children }: { active: boolean; children: React.ReactNode }) {
+  const [opened, setOpened] = React.useState(active);
+  if (active && !opened) setOpened(true); // derived state: first time this tab is shown
+  if (!opened) return null;
+  return <React.Activity mode={active ? "visible" : "hidden"}>{children}</React.Activity>;
+}
+
 /* ------------------------------------------------------------- EmptyState */
 export function EmptyState({ icon, title, hint, action, className }: { icon?: React.ReactNode; title: string; hint?: string; action?: React.ReactNode; className?: string }) {
   return (

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Archive, CalendarDays, ChevronRight, Pencil, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { Button, Field, Input, Modal, Pill, Progress, Select, Tabs, Textarea, useToast } from "@/components/ui";
+import { Button, Field, Input, Modal, Pill, Progress, Select, Tabs, TabPanel, Textarea, useToast } from "@/components/ui";
 import { PersonPicker, DepartmentPicker, PriorityPicker, ClassificationPicker } from "@/components/pickers";
 import { useSession } from "@/components/providers/SessionProvider";
 import { PersonChip } from "@/components/tasks/TaskBits";
@@ -67,7 +67,7 @@ export function ProjectRoom({ data }: { data: ProjectRoomData }) {
 
   function go(t: Tab) {
     setTab(t);
-    router.replace(t === "overview" ? pathname : `${pathname}?tab=${t}`, { scroll: false });
+    window.history.replaceState(null, "", t === "overview" ? pathname : `${pathname}?tab=${t}`);
   }
 
   async function setStatus(s: ProjectStatus) {
@@ -160,25 +160,25 @@ export function ProjectRoom({ data }: { data: ProjectRoomData }) {
         className="-mx-[var(--s4)] px-[var(--s4)] lg:-mx-[var(--s5)] lg:px-[var(--s5)] sticky top-[var(--topbar-h)] z-20 sticky-subbar"
       />
 
-      <div className="anim-fade-in" key={tab}>
-        {tab === "overview" && (
+      <div>
+        <TabPanel active={tab === "overview"}>
           <>
             <ProjectOverview data={data} stats={stats} onGo={(t) => go(t as Tab)} />
             <CollaborationHistory type="project" id={project.id} className="mt-[var(--s4)]" />
           </>
-        )}
-        {tab === "ai" && <ProjectSummary projectId={project.id} />}
-        {tab === "tasks" && <ProjectTaskBoard project={project} tasks={data.tasks} milestones={data.milestones} />}
-        {tab === "timeline" && <Gantt tasks={data.tasks.filter((t) => !t.parent_id)} milestones={data.milestones} projectStart={project.start_date} projectDue={project.due_date} />}
-        {tab === "team" && <TeamPanel project={project} members={data.members} tasks={data.tasks} />}
-        {tab === "milestones" && <MilestonesPanel project={project} milestones={data.milestones} tasks={data.tasks} />}
-        {tab === "chat" && <ChatPanel channelId={data.channelId} projectName={project.name} />}
-        {tab === "files" && <FilesPanel project={project} files={data.files} />}
-        {tab === "meetings" && <MeetingsPanel project={project} meetings={data.meetings} />}
-        {tab === "decisions" && <DecisionsPanel project={project} decisions={data.decisions} memberIds={data.members.map((m) => m.user_id)} />}
-        {tab === "approvals" && <ApprovalsPanel project={project} approvals={data.approvals} />}
-        {tab === "risks" && <RisksPanel project={project} risks={data.risks} />}
-        {tab === "activity" && <ActivityPanel activity={data.activity} />}
+        </TabPanel>
+        <TabPanel active={tab === "ai"}><ProjectSummary projectId={project.id} /></TabPanel>
+        <TabPanel active={tab === "tasks"}><ProjectTaskBoard project={project} tasks={data.tasks} milestones={data.milestones} /></TabPanel>
+        <TabPanel active={tab === "timeline"}><Gantt tasks={data.tasks.filter((t) => !t.parent_id)} milestones={data.milestones} projectStart={project.start_date} projectDue={project.due_date} /></TabPanel>
+        <TabPanel active={tab === "team"}><TeamPanel project={project} members={data.members} tasks={data.tasks} /></TabPanel>
+        <TabPanel active={tab === "milestones"}><MilestonesPanel project={project} milestones={data.milestones} tasks={data.tasks} /></TabPanel>
+        <TabPanel active={tab === "chat"}><ChatPanel channelId={data.channelId} projectName={project.name} /></TabPanel>
+        <TabPanel active={tab === "files"}><FilesPanel project={project} files={data.files} /></TabPanel>
+        <TabPanel active={tab === "meetings"}><MeetingsPanel project={project} meetings={data.meetings} /></TabPanel>
+        <TabPanel active={tab === "decisions"}><DecisionsPanel project={project} decisions={data.decisions} memberIds={data.members.map((m) => m.user_id)} /></TabPanel>
+        <TabPanel active={tab === "approvals"}><ApprovalsPanel project={project} approvals={data.approvals} /></TabPanel>
+        <TabPanel active={tab === "risks"}><RisksPanel project={project} risks={data.risks} /></TabPanel>
+        <TabPanel active={tab === "activity"}><ActivityPanel activity={data.activity} /></TabPanel>
       </div>
 
       {editOpen && <EditProjectModal onClose={() => setEditOpen(false)} project={project} />}
