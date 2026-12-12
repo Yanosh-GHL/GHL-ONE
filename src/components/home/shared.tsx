@@ -27,7 +27,7 @@ export function personalBrief(p: Personal) {
 
 export function SectionLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link href={href} className="text-xs text-muted hover:text-[var(--fg)] inline-flex items-center gap-1">
+    <Link href={href} className="text-xs text-muted hover:text-[var(--fg)] inline-flex items-center gap-1 whitespace-nowrap">
       {children} <ArrowRight size={12} />
     </Link>
   );

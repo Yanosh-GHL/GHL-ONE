@@ -88,12 +88,14 @@ export function Card({ className, children, hover, ...props }: React.HTMLAttribu
 }
 export function CardHeader({ title, subtitle, action, className }: { title: React.ReactNode; subtitle?: React.ReactNode; action?: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("flex items-start justify-between gap-3 px-[var(--s4)] pt-[var(--s3)] pb-[var(--s2)]", className)}>
+    // Wraps rather than squeezes: on a phone a long title and its action ("Approvals waiting for you" +
+    // "Approval Center") used to share one row, so the title truncated and the action broke onto two lines.
+    <div className={cn("flex flex-wrap items-start justify-between gap-x-3 gap-y-1 px-[var(--s4)] pt-[var(--s3)] pb-[var(--s2)]", className)}>
       <div className="min-w-0">
         <div className="h3 truncate">{title}</div>
         {subtitle && <div className="text-xs text-muted mt-0.5">{subtitle}</div>}
       </div>
-      {action}
+      {action != null && action !== false && <div className="shrink-0 max-w-full">{action}</div>}
     </div>
   );
 }
@@ -184,11 +186,51 @@ export function Modal({ open, onClose, title, children, footer, width = 560, sid
 
 /* ------------------------------------------------------------------- Tabs */
 export function Tabs<T extends string>({ tabs, value, onChange, className }: { tabs: { key: T; label: React.ReactNode; count?: number }[]; value: T; onChange: (v: T) => void; className?: string }) {
+  // On a phone a tab row is often wider than the screen. The scrollbar is hidden, so without a cue
+  // the last tab simply looked cut off ("Correc…", "Waitinc"). A fade on whichever edge has more
+  // tabs beyond it says "scroll", and the selected tab is scrolled into view.
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = React.useState({ left: false, right: false });
+  const measure = React.useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const left = el.scrollLeft > 2;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
+  }, []);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [measure, tabs.length]);
+  React.useEffect(() => {
+    const el = ref.current;
+    const btn = el?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!el || !btn || el.scrollWidth <= el.clientWidth) return;
+    const l = btn.offsetLeft, r = l + btn.offsetWidth;
+    if (l < el.scrollLeft) el.scrollTo({ left: Math.max(0, l - 24), behavior: "smooth" });
+    else if (r > el.scrollLeft + el.clientWidth) el.scrollTo({ left: r - el.clientWidth + 24, behavior: "smooth" });
+  }, [value]);
+  const fade = edges.left || edges.right
+    ? `linear-gradient(to right, ${edges.left ? "transparent, #000 28px" : "#000"}, ${edges.right ? "#000 calc(100% - 28px), transparent" : "#000"})`
+    : undefined;
   return (
-    <div className={cn("flex gap-1 overflow-x-auto no-scrollbar border-b", className)}>
+    <div
+      ref={ref}
+      role="tablist"
+      onScroll={measure}
+      className={cn("flex gap-1 overflow-x-auto no-scrollbar border-b", className)}
+      style={fade ? { maskImage: fade, WebkitMaskImage: fade } : undefined}
+    >
       {tabs.map((t) => (
         <button
           key={t.key}
+          type="button"
+          role="tab"
+          aria-selected={value === t.key}
           onClick={() => onChange(t.key)}
           className={cn("relative h-[38px] px-3 text-sm whitespace-nowrap transition-colors", value === t.key ? "text-[var(--fg)] font-medium" : "text-muted hover:text-[var(--fg-2)]")}
         >

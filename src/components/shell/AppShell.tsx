@@ -126,6 +126,7 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
   const { profile, departments, screens, platformAdmin, platformRole, permissions } = useSession();
   const platformOwner = platformRole === "platform_super_admin";
   const pathname = usePathname();
+  const hideFab = pathname.startsWith("/chat/") || /^\/boards\/[^/]+/.test(pathname) || /^\/live\/(?!guest\/)[^/]+$/.test(pathname);
   const router = useRouter();
   const { dark, toggle } = useTheme();
   const [mobileOpen, setMobileOpen] = React.useState(false);
@@ -547,8 +548,10 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
             {children}
           </main>
 
-          {/* Mobile: floating Ask GHL button above the bottom nav (hidden inside chat conversations where the composer lives) */}
-          {!askOpen && !buddyOpen && !pathname.startsWith("/chat/") && (
+          {/* Mobile: floating Ask GHL button above the bottom nav. Hidden where a screen keeps its own controls at the
+              bottom: a chat conversation (composer), a board (drawing toolbar — the button sat on its last tool) and a
+              live room (call controls). */}
+          {!askOpen && !buddyOpen && !hideFab && (
             <button
               type="button"
               onClick={() => setAskOpen(true)}

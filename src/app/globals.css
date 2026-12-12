@@ -368,6 +368,11 @@ body {
 /* Every page uses the full width of the content area; only the padding separates it from the sidebar and the window edge (34px on desktop). */
 .page { padding: var(--s4); width: 100%; }
 @media (min-width: 1024px) { .page { padding: var(--s5); } }
+/* Below lg the Buddy button floats 16px above the 56px bottom nav and is 44px tall, so its top edge is
+   ~116px up. main already reserves 64px for the nav; this extra space lets the last card, row or
+   button of every page scroll clear of the floating button instead of ending underneath it.
+   Full-height screens (chat, Connect, Live, boards) do not use .page and are unaffected. */
+@media (max-width: 1023.98px) { .page { padding-bottom: calc(var(--s4) + 60px + env(safe-area-inset-bottom)); } }
 .page-narrow { max-width: 960px; }
 .page-wide { max-width: none; }
 .safe-b { padding-bottom: env(safe-area-inset-bottom); }

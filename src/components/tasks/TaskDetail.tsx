@@ -431,16 +431,17 @@ export function TaskDetail({ data }: { data: TaskDetailData }) {
       </div>
 
       {/* Responsibility chain */}
-      <div className="card px-[var(--s4)] py-[var(--s3)] overflow-x-auto no-scrollbar">
-        <div className="flex items-center gap-2 min-w-max text-xs">
+      {/* Phone: a two-column grid. As one scrolling row it showed two and a half items and cut the third off. */}
+      <div className="card px-[var(--s4)] py-[var(--s3)] sm:overflow-x-auto no-scrollbar">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-2 sm:flex sm:items-center sm:gap-2 sm:min-w-max text-xs">
           <ChainItem label="Delegated by" value={task.delegated_by ? <PersonChip id={task.delegated_by} /> : <span className="text-muted">—</span>} />
-          <ArrowRight size={14} className="text-muted shrink-0" />
+          <ArrowRight size={14} className="hidden sm:block text-muted shrink-0" />
           <ChainItem label="Responsible" value={<PersonChip id={task.assignee_id} />} highlight />
-          <ArrowRight size={14} className="text-muted shrink-0" />
+          <ArrowRight size={14} className="hidden sm:block text-muted shrink-0" />
           <ChainItem label="Contributors" value={data.collaborators.length ? <span className="flex items-center gap-2">{data.collaborators.map((id) => <PersonChip key={id} id={id} showName={data.collaborators.length < 3} />)}</span> : <span className="text-muted">None</span>} />
-          <ArrowRight size={14} className="text-muted shrink-0" />
+          <ArrowRight size={14} className="hidden sm:block text-muted shrink-0" />
           <ChainItem label="Approver" value={task.approver_id ? <PersonChip id={task.approver_id} /> : <span className="text-muted">Not required</span>} />
-          <ArrowRight size={14} className="text-muted shrink-0" />
+          <ArrowRight size={14} className="hidden sm:block text-muted shrink-0" />
           <ChainItem label="Deadline" value={task.due_date ? <span className={cn("num font-medium", new Date(task.due_date) < new Date() && !done ? "text-danger" : "")}>{relDate(task.due_date)} · {fmtDate(task.due_date, true)}</span> : <span className="text-muted">No deadline</span>} />
         </div>
       </div>
@@ -710,7 +711,7 @@ export function TaskDetail({ data }: { data: TaskDetailData }) {
 
 function ChainItem({ label, value, highlight }: { label: string; value: React.ReactNode; highlight?: boolean }) {
   return (
-    <div className={cn("flex flex-col gap-0.5 px-2.5 py-1.5 rounded-[var(--radius-sm)]", highlight && "bg-[var(--info-bg)]")}>
+    <div className={cn("min-w-0 flex flex-col gap-0.5 px-2.5 py-1.5 rounded-[var(--radius-sm)]", highlight && "bg-[var(--info-bg)]")}>
       <span className="eyebrow">{label}</span>
       <span className="text-sm">{value}</span>
     </div>

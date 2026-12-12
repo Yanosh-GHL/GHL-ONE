@@ -20,43 +20,60 @@ const PRIORITY_PILL: Record<string, { label: string; tone: string }> = {
 };
 
 /* ----------------------------------------------------------- Message body */
+/* `**bold**` and `[label](/in-app/path)` — the forms the database writes into call and room messages
+   ("started **Call with …** · [Join](/live/…)"), which had been shown as raw markdown. Labelled links
+   are honoured only for in-app paths, so a message cannot dress an outside address up as "Join". */
+const INLINE_MD_RE = /\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\((\/(?![/\\])[^)\s\\]*)\)/g; // not "//host" or "/\host": both leave the site
+
 export function MessageBody({ body, me, className }: { body: string; me?: string; className?: string }) {
   const nodes = React.useMemo(() => {
     const out: React.ReactNode[] = [];
-    let last = 0;
     let i = 0;
-    for (const m of body.matchAll(TOKEN_RE)) {
-      const idx = m.index ?? 0;
-      if (idx > last) out.push(body.slice(last, idx));
-      const tok = m[0];
-      if (m[1]) {
-        const name = tok.slice(2, -1);
-        out.push(
-          <span key={i++} className="inline-flex items-center rounded-[5px] px-1 font-medium tone-info" style={{ paddingTop: 1, paddingBottom: 1 }}>
-            @{name}
-          </span>
-        );
-      } else if (m[2]) {
-        const href = tok.slice(1, -1);
-        out.push(
-          <Link key={i++} href={href} className="link font-medium">
-            {href.startsWith("/tasks/") ? "Open task" : href.startsWith("/projects/") ? "Open project" : href}
-          </Link>
-        );
-      } else {
-        const trimmed = tok.replace(/[.,;:!?)]+$/, "");
-        const trail = tok.slice(trimmed.length);
-        out.push(
-          <a key={i++} href={trimmed} target="_blank" rel="noreferrer" className="link break-all">
-            {trimmed}
-          </a>
-        );
-        if (trail) out.push(trail);
-      }
-      last = idx + tok.length;
+    let at = 0;
+    for (const md of body.matchAll(INLINE_MD_RE)) {
+      const idx = md.index ?? 0;
+      if (idx > at) tokens(body.slice(at, idx));
+      if (md[1]) out.push(<strong key={`b${i++}`} className="font-semibold">{md[1]}</strong>);
+      else out.push(<Link key={`l${i++}`} href={md[3]} className="link font-medium">{md[2]}</Link>);
+      at = idx + md[0].length;
     }
-    if (last < body.length) out.push(body.slice(last));
+    if (at < body.length) tokens(body.slice(at));
     return out;
+
+    function tokens(text: string) {
+      let last = 0;
+      for (const m of text.matchAll(TOKEN_RE)) {
+        const idx = m.index ?? 0;
+        if (idx > last) out.push(text.slice(last, idx));
+        const tok = m[0];
+        if (m[1]) {
+          const name = tok.slice(2, -1);
+          out.push(
+            <span key={i++} className="inline-flex items-center rounded-[5px] px-1 font-medium tone-info" style={{ paddingTop: 1, paddingBottom: 1 }}>
+              @{name}
+            </span>
+          );
+        } else if (m[2]) {
+          const href = tok.slice(1, -1);
+          out.push(
+            <Link key={i++} href={href} className="link font-medium">
+              {href.startsWith("/tasks/") ? "Open task" : href.startsWith("/projects/") ? "Open project" : href}
+            </Link>
+          );
+        } else {
+          const trimmed = tok.replace(/[.,;:!?)]+$/, "");
+          const trail = tok.slice(trimmed.length);
+          out.push(
+            <a key={i++} href={trimmed} target="_blank" rel="noreferrer" className="link break-all">
+              {trimmed}
+            </a>
+          );
+          if (trail) out.push(trail);
+        }
+        last = idx + tok.length;
+      }
+      if (last < text.length) out.push(text.slice(last));
+    }
   }, [body]);
   void me;
   return <div className={cn("whitespace-pre-wrap break-words text-[15px] sm:text-sm leading-[1.55]", className)}>{nodes}</div>;

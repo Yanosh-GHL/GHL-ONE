@@ -139,7 +139,7 @@ export function GoalsClient({ data }: { data: GoalsData }) {
             <button key={s} className={cn("btn btn-sm rounded-none border-0", scope === s ? "btn-primary" : "btn-ghost")} onClick={() => setScope(s)}>{s === "all" ? "Everything" : s === "mine" ? "Mine" : "My team"}</button>
           ))}
         </div>
-        <div className="grid grid-cols-3 sm:flex gap-2 flex-1">
+        <div className="grid grid-cols-2 sm:flex gap-2 flex-1">
           <Select value={period} onChange={(e) => setPeriod(e.target.value)} className="sm:w-[140px]" style={{ height: 32 }}>
             <option value="">All periods</option>
             {periods.map((p) => <option key={p} value={p}>{p}</option>)}
@@ -148,11 +148,11 @@ export function GoalsClient({ data }: { data: GoalsData }) {
             <option value="">All levels</option>
             {GOAL_LEVELS.map((l) => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
           </Select>
-          <Select value={dept} onChange={(e) => setDept(e.target.value)} className="sm:w-[180px]" style={{ height: 32 }}>
+          <Select value={dept} onChange={(e) => setDept(e.target.value)} className="col-span-2 sm:w-[180px]" style={{ height: 32 }}>
             <option value="">All departments</option>
             {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </Select>
-          {hasFilters && <button className="text-xs text-muted hover:underline inline-flex items-center gap-1 col-span-3" onClick={() => { setPeriod(""); setLevel(""); setDept(""); setScope("all"); }}><X size={12} /> Clear</button>}
+          {hasFilters && <button className="text-xs text-muted hover:underline inline-flex items-center gap-1 col-span-2" onClick={() => { setPeriod(""); setLevel(""); setDept(""); setScope("all"); }}><X size={12} /> Clear</button>}
         </div>
         <div className="flex items-center gap-2 sm:ml-auto">
           <label className="text-xs inline-flex items-center gap-1.5 cursor-pointer text-muted"><input type="checkbox" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} className="accent-[var(--brand)]" /> Show achieved & dropped</label>

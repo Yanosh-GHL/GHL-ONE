@@ -57,8 +57,9 @@ export function ServiceForm({ availability, services, initialDept, initialServic
                       {/* `available` counts PEOPLE, not services — "0 services · 2 available now" read as a
                           contradiction because the noun was missing. */}
                       <div className="text-[11px] text-muted">{a.services} service{a.services === 1 ? "" : "s"} · {a.available} {a.available === 1 ? "person" : "people"} available now</div>
+                      {/* Under the name, not beside it: sharing the row with "No one available" cut names to "Investor Rel…". */}
+                      <div className="mt-1.5"><Pill tone={badge.tone}>{badge.label}</Pill></div>
                     </div>
-                    <Pill tone={badge.tone}>{badge.label}</Pill>
                   </div>
                   <div className="flex items-center gap-2 text-[11px] text-muted mt-auto">
                     {onDuty ? <span className="inline-flex items-center gap-1.5"><Avatar name={onDuty.full_name} src={onDuty.avatar_url} size={18} presence={onDuty.presence} /> {onDuty.full_name.split(" ")[0]} on duty</span> : <span>No one on duty</span>}
