@@ -88,6 +88,7 @@ function StillClockedIn({ className }: { className?: string }) {
 /* ------------------------------------------------------- auto-closed follow-up */
 const DISMISS_KEY = "ghl.autoclose.answered";
 const FOLLOW_UP_PATHS = ["/", "/my-work", "/attendance"];
+const LOOKBACK_DAYS = 31;
 
 type AutoClosed = { day: string; autoOut: string };
 
@@ -108,15 +109,17 @@ function AutoClosedFollowUp({ className }: { className?: string }) {
   const [busy, setBusy] = React.useState(false);
   const [done, setDone] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
+  const [round, setRound] = React.useState(0);
 
   React.useEffect(() => {
     if (!show) return;
     let alive = true;
     const supabase = createClient();
-    const since = new Date(Date.now() - 7 * 86400000).toISOString();
+    // A month back, so a day closed automatically early in the month is still asked about.
+    const since = new Date(Date.now() - LOOKBACK_DAYS * 86400000).toISOString();
     Promise.all([
-      supabase.from("attendance_events").select("occurred_at").eq("user_id", profile.id).eq("kind", "clock_out").eq("source", "auto").gte("occurred_at", since).order("occurred_at", { ascending: false }).limit(10),
-      supabase.from("help_requests").select("form_data").eq("requester_id", profile.id).eq("title", "Attendance correction").gte("created_at", since).limit(50),
+      supabase.from("attendance_events").select("occurred_at").eq("user_id", profile.id).eq("kind", "clock_out").eq("source", "auto").gte("occurred_at", since).order("occurred_at", { ascending: false }).limit(60),
+      supabase.from("help_requests").select("form_data").eq("requester_id", profile.id).eq("title", "Attendance correction").gte("created_at", since).limit(200),
     ]).then(([auto, reqs]) => {
       if (!alive) return;
       const asked = new Set((reqs.data || []).map((r) => (r.form_data as { day?: string } | null)?.day).filter(Boolean) as string[]);
@@ -125,14 +128,14 @@ function AutoClosedFollowUp({ className }: { className?: string }) {
       setItem(next || null);
     });
     return () => { alive = false; };
-  }, [show, profile.id]);
+  }, [show, profile.id, round]);
 
   if (!show || (!item && !done)) return null;
   if (done) {
     return (
       <div className={cn("card px-[var(--s3)] py-2.5 text-sm flex items-center gap-2", className)} role="status">
         <Send size={14} className="text-[var(--success)] shrink-0" /> <span className="flex-1">{done}</span>
-        <button type="button" onClick={() => setDone(null)} className="text-muted hover:text-[var(--fg)]" aria-label="Dismiss"><X size={14} /></button>
+        <button type="button" onClick={() => { setDone(null); setRound((r) => r + 1); }} className="text-muted hover:text-[var(--fg)]" aria-label="Dismiss"><X size={14} /></button>
       </div>
     );
   }
@@ -140,7 +143,7 @@ function AutoClosedFollowUp({ className }: { className?: string }) {
   const label = dayLabel(item.day, { weekday: "short", day: "numeric", month: "short" });
   const value = time || shift?.end || "";
 
-  function dismiss() { if (!item) return; markAnswered(item.day); setItem(null); }
+  function dismiss() { if (!item) return; markAnswered(item.day); setItem(null); setRound((r) => r + 1); }
 
   async function send() {
     if (!item) return;
