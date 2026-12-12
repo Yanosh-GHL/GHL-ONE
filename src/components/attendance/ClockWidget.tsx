@@ -3,12 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Check, Clock, Coffee, LogIn, LogOut, MapPin, Play, ShieldCheck, ChevronRight } from "lucide-react";
+import { AlertTriangle, Check, Clock, Coffee, Loader2, LogIn, LogOut, MapPin, Play, RotateCcw, ShieldCheck, ChevronRight, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button, Card, CardHeader, Modal, Pill, Skeleton, Textarea, useToast } from "@/components/ui";
 import { cn, type Tables } from "@/lib/utils";
 import { useClock } from "./useClock";
-import { fmtMinutes, istTime, MODES, MODE_LABEL, SHARE_LOCATION_KEY, type ClockMode, type ClockSnapshot } from "./attendanceUtils";
+import { fmtMinutes, istTime, MODES, MODE_LABEL, SHARE_LOCATION_KEY, type ClockKind, type ClockMode, type ClockSnapshot } from "./attendanceUtils";
 
 /* ------------------------------------------------------------ helpers */
 function phaseLabel(s: ClockSnapshot) {
@@ -157,53 +157,81 @@ function BreakForm({ onClose, onSubmit, busy }: { onClose: () => void; onSubmit:
 }
 
 /* -------------------------------------------------------- action buttons */
-function ActionButtons({ snapshot, busy, onClockIn, onAct, size = "sm", full }: { snapshot: ClockSnapshot; busy: boolean; onClockIn: () => void; onAct: (kind: "clock_out" | "break_start" | "break_end") => void; size?: "xs" | "sm" | "md"; full?: boolean }) {
+type ActKind = "clock_out" | "break_start" | "break_end";
+/** `pending` is the action in flight: that button spins, the others wait. Clock out used to be only
+ *  greyed out while saving, so nothing showed it was still working — and people closed the laptop. */
+function ActionButtons({ snapshot, busy, pending, onClockIn, onAct, size = "sm", full }: { snapshot: ClockSnapshot; busy: boolean; pending?: ClockKind | null; onClockIn: () => void; onAct: (kind: ActKind) => void; size?: "xs" | "sm" | "md"; full?: boolean }) {
   const cls = full ? "flex-1" : undefined;
+  const spin = (k: ClockKind) => busy && pending === k;
+  const wait = (k: ClockKind) => busy && pending !== k;
+  const clockOutLabel = spin("clock_out") ? <><Loader2 size={14} className="animate-spin" /> Saving…</> : <><LogOut size={14} /> Clock out</>;
   if (snapshot.phase === "out") return <Button size={size} variant="primary" onClick={onClockIn} loading={busy} className={cls}><LogIn size={14} /> Clock in</Button>;
   if (snapshot.phase === "done") return <Button size={size} variant="secondary" onClick={onClockIn} loading={busy} className={cls}><LogIn size={14} /> Clock in again</Button>;
   if (snapshot.phase === "break") {
     return (
       <>
-        <Button size={size} variant="primary" onClick={() => onAct("break_end")} loading={busy} className={cls}><Play size={14} /> Resume</Button>
-        <Button size={size} variant="ghost" onClick={() => onAct("clock_out")} disabled={busy} className={cls}><LogOut size={14} /> Clock out</Button>
+        <Button size={size} variant="primary" onClick={() => onAct("break_end")} loading={spin("break_end")} disabled={wait("break_end")} className={cls}><Play size={14} /> Resume</Button>
+        <Button size={size} variant="ghost" onClick={() => onAct("clock_out")} disabled={busy} aria-busy={spin("clock_out")} className={cls}>{clockOutLabel}</Button>
       </>
     );
   }
   return (
     <>
-      <Button size={size} variant="secondary" onClick={() => onAct("break_start")} loading={busy} className={cls}><Coffee size={14} /> Break</Button>
-      <Button size={size} variant="danger" onClick={() => onAct("clock_out")} disabled={busy} className={cls}><LogOut size={14} /> Clock out</Button>
+      <Button size={size} variant="secondary" onClick={() => onAct("break_start")} loading={spin("break_start")} disabled={wait("break_start")} className={cls}><Coffee size={14} /> Break</Button>
+      <Button size={size} variant="danger" onClick={() => onAct("clock_out")} disabled={busy} aria-busy={spin("clock_out")} className={cls}>{clockOutLabel}</Button>
     </>
   );
 }
 
+/** A failed clock action stays on screen until dismissed — a toast vanishes in four seconds and is
+ *  easy to miss at the end of the day. */
+export function ClockFailure({ failure, busy, onRetry, onDismiss, className }: { failure: { message: string; retryable?: boolean } | null; busy: boolean; onRetry: () => void; onDismiss: () => void; className?: string }) {
+  if (!failure) return null;
+  return (
+    <div role="alert" className={cn("rounded-[var(--radius-sm)] border border-[var(--danger)] tone-danger px-2.5 py-2 text-xs flex items-start gap-2", className)}>
+      <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+      <span className="flex-1 min-w-0">{failure.message}</span>
+      {failure.retryable && <Button size="xs" variant="secondary" onClick={onRetry} loading={busy}><RotateCcw size={12} /> Try again</Button>}
+      <button type="button" onClick={onDismiss} className="shrink-0 opacity-70 hover:opacity-100" aria-label="Dismiss"><X size={14} /></button>
+    </div>
+  );
+}
+
 /** Shared controller: state + the modal + toasts. */
-function useClockController() {
+export function useClockController() {
   const clock = useClock();
   const toast = useToast();
   const [modal, setModal] = React.useState(false);
   const [breakModal, setBreakModal] = React.useState(false);
+  const [pending, setPending] = React.useState<ClockKind | null>(null);
+  const [failure, setFailure] = React.useState<{ message: string; retryable?: boolean; kind: ActKind } | null>(null);
 
   async function clockIn(mode: ClockMode, note: string, share: boolean) {
+    setPending("clock_in");
     const r = await clock.act({ kind: "clock_in", mode, note, shareLocation: share });
     if (r.error) return toast.push(r.error, "danger");
     setModal(false);
-    toast.push(`Clocked in · ${MODE_LABEL[mode]}${share ? " · location shared once" : ""}`, "success");
+    toast.push(`Clocked in at ${istTime(r.savedAt)} · ${MODE_LABEL[mode]}${share ? " · location shared once" : ""}`, "success");
   }
-  async function act(kind: "clock_out" | "break_start" | "break_end") {
+  async function act(kind: ActKind) {
     if (kind === "break_start") { setBreakModal(true); return; }
+    setFailure(null);
+    setPending(kind);
     const r = await clock.act({ kind });
-    if (r.error) return toast.push(r.error, "danger");
-    toast.push(kind === "clock_out" ? "Clocked out — have a good evening" : "Welcome back", kind === "clock_out" ? "info" : "success");
+    if (r.error) { setFailure({ message: r.error, retryable: r.retryable, kind }); return toast.push(r.error, "danger"); }
+    toast.push(kind === "clock_out" ? `Clocked out at ${istTime(r.savedAt)} — saved. Have a good evening` : `Back at ${istTime(r.savedAt)}`, kind === "clock_out" ? "success" : "success");
   }
   async function startBreak(type: string, note: string) {
+    setPending("break_start");
     const r = await clock.act({ kind: "break_start", breakType: type, note });
     if (r.error) return toast.push(r.error, "danger");
     setBreakModal(false);
     toast.push(r.breakMaxMinutes ? `Break started · up to ${r.breakMaxMinutes} min` : "Break started", "success");
     if (r.coverageWarning) toast.push("Heads up: nobody else is marked available in your department right now — your lead has been told so they can cover.", "info");
   }
-  return { ...clock, modal, setModal, breakModal, setBreakModal, clockIn, act, startBreak };
+  const retry = () => { if (failure) act(failure.kind); };
+  const dismiss = () => setFailure(null);
+  return { ...clock, modal, setModal, breakModal, setBreakModal, clockIn, act, startBreak, pending, failure, retry, dismiss };
 }
 
 /* ------------------------------------------------------------ top bar */
@@ -256,8 +284,9 @@ export function ClockWidget({ className }: { className?: string }) {
                 <Pill tone={phaseTone(s)}>{s.phase === "in" ? "In" : s.phase === "break" ? "Break" : s.phase === "done" ? "Out" : "—"}</Pill>
               </div>
               <div className="flex items-center gap-2 mt-3">
-                <ActionButtons snapshot={s} busy={c.busy} onClockIn={() => { setOpen(false); c.setModal(true); }} onAct={(k) => c.act(k)} full />
+                <ActionButtons snapshot={s} busy={c.busy} pending={c.pending} onClockIn={() => { setOpen(false); c.setModal(true); }} onAct={(k) => c.act(k)} full />
               </div>
+              <ClockFailure failure={c.failure} busy={c.busy} onRetry={c.retry} onDismiss={c.dismiss} className="mt-2" />
               <TransparencyNote className="mt-2.5" />
               <Link href="/attendance" onClick={() => setOpen(false)} className="mt-2 flex items-center justify-between text-xs text-muted hover:text-[var(--fg)]">My attendance <ChevronRight size={13} /></Link>
             </>
@@ -298,11 +327,12 @@ export function ClockCard({ className }: { className?: string }) {
               </div>
             </div>
             <div className="flex items-center gap-2 mt-[var(--s3)] flex-wrap">
-              <ActionButtons snapshot={s} busy={c.busy} onClockIn={() => c.setModal(true)} onAct={(k) => c.act(k)} size="md" />
+              <ActionButtons snapshot={s} busy={c.busy} pending={c.pending} onClockIn={() => c.setModal(true)} onAct={(k) => c.act(k)} size="md" />
               {/* Was a link to /attendance — which, on the attendance page itself, went nowhere. It now
                   opens today's full record wherever the card is shown. */}
               <button type="button" onClick={() => setDetails(true)} className="btn btn-ghost ml-auto text-xs">Details <ChevronRight size={13} /></button>
             </div>
+            <ClockFailure failure={c.failure} busy={c.busy} onRetry={c.retry} onDismiss={c.dismiss} className="mt-[var(--s3)]" />
             {s.events.length > 0 && (
               <div className="mt-[var(--s3)] flex flex-wrap gap-1.5">
                 {s.events.map((e) => (

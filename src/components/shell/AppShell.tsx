@@ -27,6 +27,7 @@ import { BreakGlassBanner } from "@/components/platform/BreakGlassDialog";
 import { PushRegistrar } from "@/components/notifications/PushOptIn";
 import { NotificationToaster } from "@/components/notifications/NotificationToaster";
 import { InstallAppMenuItem, InstallPrompt } from "@/components/shell/InstallApp";
+import { AttendanceNudges } from "@/components/attendance/AttendanceNudges";
 
 /*
   The Buddy panel (≈2,500 lines with its composer, history and message renderer) starts closed, yet
@@ -541,6 +542,7 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
           <main className="flex-1 min-w-0 pb-16 lg:pb-0 overflow-x-clip">
             {platformAdmin && <BreakGlassBanner className="mx-[var(--s3)] mt-[var(--s3)]" />}
             <InstallPrompt className="mx-[var(--s3)] mt-[var(--s3)]" />
+            <AttendanceNudges className="mx-[var(--s3)] mt-[var(--s3)]" />
             {children}
           </main>
 

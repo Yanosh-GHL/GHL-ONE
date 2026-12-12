@@ -32,6 +32,7 @@ function ManagerCorrection() {
   const [user, setUser] = React.useState("");
   const [day, setDay] = React.useState(today);
   const [status, setStatus] = React.useState<string>("present");
+  const [outTime, setOutTime] = React.useState("");
   const [note, setNote] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [recent, setRecent] = React.useState<AttendanceDay[] | null>(null);
@@ -47,12 +48,20 @@ function ManagerCorrection() {
     e.preventDefault();
     if (!user || !day || !note.trim()) return toast.push("Person, day and a reason are required", "danger");
     setBusy(true);
-    const { error } = await createClient().rpc("correct_attendance", { p_user: user, p_day: day, p_status: status, p_note: note.trim() });
-    setBusy(false);
-    if (error) return toast.push(error.message, "danger");
-    toast.push(`Marked ${dayLabel(day)} as ${ATT_STATUS_LABEL[status]} — the person can see this on their attendance page`, "success");
-    setNote("");
-    setVersion((v) => v + 1);
+    try {
+      // A check-out time replaces the automatic check-out of that day (correct_checkout_time —
+      // refuses any day that was not closed automatically). Otherwise the day's status changes.
+      const { error } = outTime
+        ? await createClient().rpc("correct_checkout_time", { p_user: user, p_day: day, p_time: outTime, p_note: note.trim() })
+        : await createClient().rpc("correct_attendance", { p_user: user, p_day: day, p_status: status, p_note: note.trim() });
+      if (error) return toast.push(error.message, "danger");
+      toast.push(outTime ? `Check-out on ${dayLabel(day)} set to ${outTime} — the person has been told` : `Marked ${dayLabel(day)} as ${ATT_STATUS_LABEL[status]} — the person can see this on their attendance page`, "success");
+      setNote("");
+      setOutTime("");
+      setVersion((v) => v + 1);
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -63,13 +72,16 @@ function ManagerCorrection() {
         <div className="grid grid-cols-2 gap-3">
           <Field label="Day"><Input type="date" value={day} max={today} onChange={(e) => setDay(e.target.value)} required /></Field>
           <Field label="Status">
-            <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+            <Select value={status} onChange={(e) => setStatus(e.target.value)} disabled={!!outTime}>
               {CORRECTABLE_STATUSES.map((s) => <option key={s} value={s}>{ATT_STATUS_LABEL[s]}</option>)}
             </Select>
           </Field>
         </div>
+        <Field label="Check-out time (optional)" hint="Only for a day that was closed automatically — replaces the guessed time with when they actually left. Leave empty to change the status instead.">
+          <Input type="time" value={outTime} onChange={(e) => setOutTime(e.target.value)} className="w-[8rem]" />
+        </Field>
         <Field label="Reason" hint="Shown to the employee"><Textarea value={note} onChange={(e) => setNote(e.target.value)} style={{ minHeight: 64 }} placeholder="e.g. Forgot to clock in; confirmed present by team lead" required /></Field>
-        <div className="flex justify-end"><Button type="submit" variant="primary" loading={busy}><ShieldCheck size={14} /> Apply correction</Button></div>
+        <div className="flex justify-end"><Button type="submit" variant="primary" loading={busy}><ShieldCheck size={14} /> {outTime ? "Correct check-out" : "Apply correction"}</Button></div>
       </form>
       <div className="border-t px-[var(--s4)] py-[var(--s3)]">
         <div className="eyebrow mb-2">Recent corrections</div>
@@ -97,6 +109,7 @@ function RequestCorrection({ hrDepartmentId, serviceId, initialRequests }: { hrD
   const today = istDay();
   const [day, setDay] = React.useState(today);
   const [what, setWhat] = React.useState<string>("present");
+  const [leftAt, setLeftAt] = React.useState("");
   const [details, setDetails] = React.useState("");
   const [busy, setBusy] = React.useState(false);
   const [requests, setRequests] = React.useState<HelpRow[]>(initialRequests);
@@ -111,8 +124,8 @@ function RequestCorrection({ hrDepartmentId, serviceId, initialRequests }: { hrD
       .from("help_requests")
       .insert({
         org_id: profile.org_id!, department_id: hrDepartmentId, service_id: serviceId, requester_id: profile.id, requester_department_id: profile.department_id,
-        title: "Attendance correction", details: `${dayLabel(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} should be ${ATT_STATUS_LABEL[what]}. ${details.trim()}`,
-        form_data: { day, what: `${ATT_STATUS_LABEL[what]} — ${details.trim()}`, status: what }, priority: "normal",
+        title: "Attendance correction", details: `${dayLabel(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} should be ${ATT_STATUS_LABEL[what]}.${leftAt ? ` I left at ${leftAt}.` : ""} ${details.trim()}`,
+        form_data: { day, what: `${ATT_STATUS_LABEL[what]}${leftAt ? ` · left at ${leftAt}` : ""} — ${details.trim()}`, status: what, ...(leftAt ? { actual_out: leftAt, kind: "checkout_time" } : {}) }, priority: "normal",
       })
       .select("id,title,status,created_at,form_data,details,owner_id")
       .single();
@@ -120,6 +133,7 @@ function RequestCorrection({ hrDepartmentId, serviceId, initialRequests }: { hrD
     if (error) return toast.push(error.message, "danger");
     toast.push("Sent to HR — you will be notified when it is picked up", "success");
     setDetails("");
+    setLeftAt("");
     if (data) setRequests((l) => [data as HelpRow, ...l]);
   }
 
@@ -135,6 +149,9 @@ function RequestCorrection({ hrDepartmentId, serviceId, initialRequests }: { hrD
             </Select>
           </Field>
         </div>
+        <Field label="I actually left at (optional)" hint="If you forgot to clock out, HR can put the real time on the day.">
+          <Input type="time" value={leftAt} onChange={(e) => setLeftAt(e.target.value)} className="w-[8rem]" />
+        </Field>
         <Field label="What happened?"><Textarea value={details} onChange={(e) => setDetails(e.target.value)} style={{ minHeight: 64 }} placeholder="e.g. I was at the Chennai client site from 9:15 and could not clock in on my phone." required /></Field>
         <div className="flex justify-end"><Button type="submit" variant="primary" loading={busy}><Send size={14} /> Send to HR</Button></div>
       </form>

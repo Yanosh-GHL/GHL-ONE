@@ -14369,6 +14369,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      correct_checkout_time: {
+        Args: { p_day: string; p_note: string; p_time: string; p_user: string }
+        Returns: Json
+      }
       coverage_after_break: { Args: { p_user: string }; Returns: Json }
       coverage_forecast: {
         Args: { p_department?: string; p_from?: string; p_to?: string }

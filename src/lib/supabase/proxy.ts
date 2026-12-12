@@ -71,6 +71,11 @@ export const proxiedFetch: typeof fetch = (input, init) => {
     return input instanceof Request ? fetch(new Request(target, input), init) : fetch(target, init);
   }
 
+  // A clock action is the one request people fire and then immediately close the tab or the
+  // laptop lid on ("Clock out" at the end of the day). `keepalive` lets the browser finish sending
+  // it after the page is gone. Body is a few hundred bytes, far under the 64 KB keepalive limit.
+  if (method === "POST" && /\/rest\/v1\/rpc\/clock(\?|$)/.test(url)) init = { ...init, keepalive: true };
+
   if (target === url) return timed(input, init, (opts) => fetch(input, opts));
   return timed(input, init, (opts) => input instanceof Request ? fetch(new Request(target, input), opts) : fetch(target, opts));
 };
