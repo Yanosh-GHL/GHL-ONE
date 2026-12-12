@@ -17,6 +17,7 @@ import { OnboardingChecklist } from "./OnboardingChecklist";
 import { UsagePanel } from "./UsagePanel";
 import { IsolationReport } from "./IsolationReport";
 import { clearScreenCache } from "@/lib/screens";
+import { CompanyBadge } from "./CompanyBadge";
 import {
   canChangeStatus, countdown, fmtMb, fmtNum, isFuture, LIFECYCLE_ACTIONS, rpcError, setupScore, SETUP_LABEL,
   STATUS_HINT, STATUS_LABEL, STATUS_TONE, type AdminInvite, type CompanyAdmin, type CompanyDetail,
@@ -87,14 +88,7 @@ export function CompanyView({ detail, platformRole, created }: { detail: Company
 
       {/* Header */}
       <div className="flex flex-wrap items-start gap-[var(--s3)] mb-[var(--s4)]">
-        <span className="w-12 h-12 rounded-[12px] shrink-0 inline-flex items-center justify-center text-white font-bold overflow-hidden" style={{ background: c.accent_color || "linear-gradient(135deg, var(--brand), #0f172a)" }}>
-          {c.logo_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={c.logo_url} alt="" className="w-full h-full object-cover" />
-          ) : (
-            (c.name || "?").slice(0, 2).toUpperCase()
-          )}
-        </span>
+        <CompanyBadge name={c.name} logoUrl={c.logo_url} accent={c.accent_color} size="xl" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
             <h1 className="h1">{c.name}</h1>

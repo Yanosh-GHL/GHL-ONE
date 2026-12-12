@@ -6,6 +6,7 @@ import { AlertTriangle, Building2, HardDrive, Sparkles, Users } from "lucide-rea
 import { Pill, Progress } from "@/components/ui";
 import { cn, fmtDate } from "@/lib/utils";
 import { fmtMb, setupScore, STATUS_LABEL, STATUS_TONE, type CompanyListItem } from "./lib";
+import { CompanyBadge } from "@/components/platform/CompanyBadge";
 
 /** One tenant, at a glance (§121). Everything here is administrative metadata — never company content. */
 export function CompanyCard({ c }: { c: CompanyListItem }) {
@@ -16,14 +17,7 @@ export function CompanyCard({ c }: { c: CompanyListItem }) {
   return (
     <Link href={`/platform/${c.org_id}`} className="card card-hover p-[var(--s3)] min-w-0 block">
       <div className="flex items-start gap-2.5 min-w-0">
-        <span className="w-9 h-9 rounded-[9px] shrink-0 inline-flex items-center justify-center text-white text-xs font-bold overflow-hidden" style={{ background: "linear-gradient(135deg, var(--brand), #0f172a)" }}>
-          {c.logo_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={c.logo_url} alt="" className="w-full h-full object-cover" />
-          ) : (
-            (c.name || "?").slice(0, 2).toUpperCase()
-          )}
-        </span>
+        <CompanyBadge name={c.name} logoUrl={c.logo_url} size="lg" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="text-sm font-semibold truncate">{c.name}</span>

@@ -9,6 +9,7 @@ import { useSession } from "@/components/providers/SessionProvider";
 import { cn } from "@/lib/utils";
 import { clearScreenCache } from "@/lib/screens";
 import { rpcError, STATUS_LABEL, STATUS_TONE, type Workspace } from "@/components/platform/lib";
+import { CompanyBadge } from "@/components/platform/CompanyBadge";
 
 /**
  * The always-visible tenant indicator (§22, §23, §24).
@@ -105,17 +106,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
 
   const name = current?.name || "Workspace";
   const badge = current ? (
-    <span
-      className={cn("w-6 h-6 rounded-[7px] shrink-0 inline-flex items-center justify-center text-[10px] font-bold text-white overflow-hidden", administrative && "ring-2 ring-[var(--orange)]")}
-      style={{ background: current.accent_color || "linear-gradient(135deg, var(--brand), #0f172a)" }}
-    >
-      {current.logo_url ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={current.logo_url} alt="" className="w-full h-full object-cover" />
-      ) : (
-        (current.name || "?").slice(0, 2).toUpperCase()
-      )}
-    </span>
+    <CompanyBadge name={current.name} logoUrl={current.logo_url} accent={current.accent_color} size="sm" ring={administrative} />
   ) : (
     <Building2 size={15} className="text-muted shrink-0" />
   );
@@ -178,17 +169,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
                     onClick={() => (w.mode === "platform_admin" ? (setPending(isPending ? null : w), setReason("")) : enter(w))}
                     className={cn("w-full flex items-center gap-2.5 px-2 py-1.5 rounded-[var(--radius-sm)] text-left row-hover", w.active && "bg-[var(--neutral-bg)]")}
                   >
-                    <span
-                      className={cn("w-7 h-7 rounded-[7px] shrink-0 inline-flex items-center justify-center text-[10px] font-bold text-white overflow-hidden", w.mode === "platform_admin" && "ring-2 ring-[var(--orange)]")}
-                      style={{ background: w.accent_color || "linear-gradient(135deg, var(--brand), #0f172a)" }}
-                    >
-                      {w.logo_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={w.logo_url} alt="" className="w-full h-full object-cover" />
-                      ) : (
-                        (w.name || "?").slice(0, 2).toUpperCase()
-                      )}
-                    </span>
+                    <CompanyBadge name={w.name} logoUrl={w.logo_url} accent={w.accent_color} size="md" ring={w.mode === "platform_admin"} />
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5 min-w-0">
                         <span className="text-sm font-medium truncate">{w.name}</span>
