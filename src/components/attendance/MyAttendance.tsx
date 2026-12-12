@@ -130,8 +130,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
 
   /*
     Layout: left column = clock card → the month in numbers → calendar → recorded days; right column =
-    my exceptions → day detail → "Something not right?"; then "What is recorded about me" at the bottom
-    left. Related things sit together so picking a date never sends you back up the page to read the answer.
+    my exceptions → day detail → "Something not right?" → "What is recorded about me". Related things sit together so picking a date never sends you back up the page to read the answer.
   */
   return (
     <div className="space-y-[var(--s3)]">
@@ -283,19 +282,17 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
               <Link href="/leave" className="flex items-center justify-between gap-2 rounded-[var(--radius-sm)] border px-3 py-2 row-hover">Apply for leave <ChevronRight size={14} className="text-muted" /></Link>
             </div>
           </Card>
+          {/* Beside the Days list: the fourth card of the right column, so it uses the space next to
+              the lower half of the calendar side instead of a row of its own under everything. */}
+          <Card className="min-w-0">
+            <CardHeader title={<span className="inline-flex items-center gap-2"><ShieldCheck size={15} className="text-muted" /> What is recorded about me</span>} subtitle="Plain language, no surprises" />
+            <div className="px-[var(--s4)] pb-[var(--s4)]">
+              <WhatIsRecorded compact />
+              <div className="text-[11px] text-muted mt-3 flex items-start gap-1.5"><MapPin size={12} className="shrink-0 mt-0.5" /> Location is stored only on check-ins where you ticked “share my location”, and appears as a pin on that event.</div>
+              <Link href={`/people/${profile.id}#privacy`} className="btn btn-secondary btn-sm mt-3">Open my Privacy Center</Link>
+            </div>
+          </Card>
         </div>
-      </div>
-
-      {/* Bottom row: left column only, in the same track as the calendar side above it. */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-[var(--s3)] items-start">
-        <Card className="min-w-0">
-          <CardHeader title={<span className="inline-flex items-center gap-2"><ShieldCheck size={15} className="text-muted" /> What is recorded about me</span>} subtitle="Plain language, no surprises" />
-          <div className="px-[var(--s4)] pb-[var(--s4)]">
-            <WhatIsRecorded compact />
-            <div className="text-[11px] text-muted mt-3 flex items-start gap-1.5"><MapPin size={12} className="shrink-0 mt-0.5" /> Location is stored only on check-ins where you ticked “share my location”, and appears as a pin on that event.</div>
-            <Link href={`/people/${profile.id}#privacy`} className="btn btn-secondary btn-sm mt-3">Open my Privacy Center</Link>
-          </div>
-        </Card>
       </div>
     </div>
   );
