@@ -15,11 +15,13 @@ import { cn } from "@/lib/utils";
   deleted file), it falls back to the initials on the accent colour, as before.
 */
 
+/* One fixed frame per size, the same for every company: a logo is scaled to fit inside it and centred,
+   so a wide logo and a squarer one take exactly the same space, and so does a company with no logo. */
 const SIZES = {
-  sm: { h: "h-6", maxW: "max-w-[84px]", pad: "px-1 py-0.5", initials: "w-6 text-[10px] rounded-[7px]" },
-  md: { h: "h-7", maxW: "max-w-[96px]", pad: "px-1 py-0.5", initials: "w-7 text-[10px] rounded-[7px]" },
-  lg: { h: "h-9", maxW: "max-w-[120px]", pad: "px-1.5 py-1", initials: "w-9 text-xs rounded-[9px]" },
-  xl: { h: "h-12", maxW: "max-w-[168px]", pad: "px-2 py-1", initials: "w-12 text-sm rounded-[12px]" },
+  sm: { box: "h-6 w-16", pad: "px-1 py-0.5", text: "text-[10px]", radius: "rounded-[6px]" },
+  md: { box: "h-8 w-[76px]", pad: "px-1.5 py-1", text: "text-[11px]", radius: "rounded-[7px]" },
+  lg: { box: "h-9 w-[88px]", pad: "px-1.5 py-1", text: "text-xs", radius: "rounded-[8px]" },
+  xl: { box: "h-12 w-[124px]", pad: "px-2 py-1.5", text: "text-sm", radius: "rounded-[10px]" },
 } as const;
 
 export function CompanyBadge({
@@ -43,16 +45,16 @@ export function CompanyBadge({
   if (logoUrl && failed !== logoUrl) {
     return (
       <span
-        className={cn("shrink-0 inline-flex items-center justify-center bg-white border border-[var(--line)] rounded-[7px] overflow-hidden", s.h, s.maxW, s.pad, ring && "ring-2 ring-[var(--orange)]", className)}
+        className={cn("shrink-0 inline-flex items-center justify-center bg-white border border-[var(--line)] overflow-hidden", s.box, s.radius, s.pad, ring && "ring-2 ring-[var(--orange)]", className)}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={logoUrl} alt={name ? `${name} logo` : ""} className="h-full w-auto max-w-full object-contain" onError={() => setFailed(logoUrl)} />
+        <img src={logoUrl} alt={name ? `${name} logo` : ""} className="w-full h-full object-contain" onError={() => setFailed(logoUrl)} />
       </span>
     );
   }
   return (
     <span
-      className={cn("shrink-0 inline-flex items-center justify-center font-bold text-white overflow-hidden", s.h, s.initials, ring && "ring-2 ring-[var(--orange)]", className)}
+      className={cn("shrink-0 inline-flex items-center justify-center font-bold text-white overflow-hidden", s.box, s.radius, s.text, ring && "ring-2 ring-[var(--orange)]", className)}
       style={{ background: accent || "linear-gradient(135deg, var(--brand), #0f172a)" }}
       aria-hidden
     >
