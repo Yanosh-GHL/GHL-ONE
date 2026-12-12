@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Building2, CircleAlert, Clock3, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { Button, Field, Input, Select } from "@/components/ui";
+import { Button, Field, Input, Select, PasswordInput } from "@/components/ui";
 import { authErrorMessage } from "@/lib/authErrors";
 
 /** What `registration_preview()` says about an address before the account exists (0078). */
@@ -130,7 +130,7 @@ export function SignupForm({ onSent, onExisting }: { onSent: (email: string) => 
       <CompanyNotice preview={preview} checking={checking} />
 
       <Field label="Password">
-        <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} placeholder="At least 8 characters" autoComplete="new-password" />
+        <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} placeholder="At least 8 characters" autoComplete="new-password" />
       </Field>
 
       {departments.length > 0 ? (

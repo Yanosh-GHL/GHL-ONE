@@ -10,7 +10,7 @@ import * as React from "react";
 import Link from "next/link";
 import { KeyRound } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { Button, Field, Input } from "@/components/ui";
+import { Button, Field, PasswordInput } from "@/components/ui";
 import { authErrorMessage } from "@/lib/authErrors";
 
 export default function UpdatePasswordPage() {
@@ -54,8 +54,8 @@ export default function UpdatePasswordPage() {
           </>
         ) : (
           <form onSubmit={submit} className="space-y-3 mt-3">
-            <Field label="New password"><Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /></Field>
-            <Field label="Confirm new password"><Input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required minLength={8} autoComplete="new-password" /></Field>
+            <Field label="New password"><PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} autoComplete="new-password" placeholder="At least 8 characters" /></Field>
+            <Field label="Confirm new password"><PasswordInput value={confirm} onChange={(e) => setConfirm(e.target.value)} required minLength={8} autoComplete="new-password" /></Field>
             {err && <div className="text-sm text-danger" role="alert">{err}</div>}
             <Button type="submit" variant="primary" size="lg" className="w-full" loading={busy}>Save password and continue</Button>
           </form>

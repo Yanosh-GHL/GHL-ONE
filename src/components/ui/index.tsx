@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, Search } from "lucide-react";
+import { X, Loader2, Search, Eye, EyeOff } from "lucide-react";
 import { cn, initials } from "@/lib/utils";
 import { viaProxy } from "@/lib/supabase/proxy";
 
@@ -101,6 +101,26 @@ export function CardHeader({ title, subtitle, action, className }: { title: Reac
 }
 
 /* ------------------------------------------------------------- Form bits */
+
+/** A password input with an always-visible eye button that shows or hides what was typed. */
+export const PasswordInput = React.forwardRef<HTMLInputElement, Omit<React.InputHTMLAttributes<HTMLInputElement>, "type">>(function PasswordInput({ className, ...props }, ref) {
+  const [shown, setShown] = React.useState(false);
+  return (
+    <div className="relative">
+      <input ref={ref} type={shown ? "text" : "password"} className={cn("input pr-10", className)} {...props} />
+      <button
+        type="button"
+        onClick={() => setShown((v) => !v)}
+        className="absolute inset-y-0 right-0 w-10 flex items-center justify-center text-muted hover:text-[var(--fg)]"
+        aria-label={shown ? "Hide password" : "Show password"}
+        aria-pressed={shown}
+        title={shown ? "Hide password" : "Show password"}
+      >
+        {shown ? <EyeOff size={16} /> : <Eye size={16} />}
+      </button>
+    </div>
+  );
+});
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...props }, ref) {
   return <input ref={ref} className={cn("input", className)} {...props} />;
 });

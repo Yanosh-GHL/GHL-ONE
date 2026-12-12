@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { MailCheck } from "lucide-react";
-import { Button, Field, Input } from "@/components/ui";
+import { Button, Field, Input, PasswordInput } from "@/components/ui";
 import { authErrorMessage, authErrorFromUrl } from "@/lib/authErrors";
 import { SignupForm } from "@/components/auth/SignupForm";
 import { Suspense } from "react";
@@ -143,7 +143,7 @@ function LoginInner() {
             </Field>
             {mode !== "reset" && (
               <Field label="Password">
-                <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} placeholder="••••••••" autoComplete={mode === "signin" ? "current-password" : "new-password"} />
+                <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} placeholder="••••••••" autoComplete={mode === "signin" ? "current-password" : "new-password"} />
               </Field>
             )}
             {mode === "signin" && (
