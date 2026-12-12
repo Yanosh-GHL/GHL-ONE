@@ -15,7 +15,7 @@ type Row = Database["public"]["Functions"]["my_attendance_exceptions"]["Returns"
  * The person's own attendance exceptions (`my_attendance_exceptions`) — exactly what a manager or HR would see
  * on Workforce Live, shown to the person first. Transparency, not surveillance.
  */
-export function MyExceptions({ from, to, compact }: { from: string; to: string; compact?: boolean }) {
+export function MyExceptions({ from, to, compact, version = 0 }: { from: string; to: string; compact?: boolean; version?: number }) {
   const [loaded, setLoaded] = React.useState<{ key: string; rows: Row[] } | null>(null);
   const key = `${from}|${to}`;
   const loading = !loaded || loaded.key !== key;
@@ -24,7 +24,7 @@ export function MyExceptions({ from, to, compact }: { from: string; to: string; 
     let alive = true;
     createClient().rpc("my_attendance_exceptions", { p_from: from, p_to: to }).then(({ data }) => { if (alive) setLoaded({ key: `${from}|${to}`, rows: (data || []) as Row[] }); });
     return () => { alive = false; };
-  }, [from, to]);
+  }, [from, to, version]);
 
   const rows = loaded?.rows || [];
   const body = loading ? (

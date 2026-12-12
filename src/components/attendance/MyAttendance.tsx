@@ -10,6 +10,7 @@ import { useSession } from "@/components/providers/SessionProvider";
 import { WhatIsRecorded } from "@/components/people/PrivacyCenter";
 import { ClockCard } from "./ClockWidget";
 import { MyExceptions } from "./MyExceptions";
+import { onAttendanceChange } from "./attendanceLive";
 import { ATT_STATUS_COLOR, ATT_STATUS_LABEL, ATT_STATUS_TONE, MODE_LABEL, dayLabel, fmtHours, fmtMinutes, isoWeekday, istDay, istTime, monthBounds, type AttendanceDay } from "./attendanceUtils";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -42,23 +43,34 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
   const { profile } = useSession();
   const today = istDay();
   const [month, setMonth] = React.useState(initialMonth); // YYYY-MM
-  const [days, setDays] = React.useState<AttendanceDay[] | null>(initialDays);
   const [selected, setSelected] = React.useState<string | null>(null);
 
   const [y, m] = month.split("-").map(Number);
   const bounds = React.useMemo(() => monthBounds(y, m - 1), [y, m]);
 
+  /*
+    The calendar loads the month that is on screen, always — including the current one. It used to
+    show the server's snapshot for the current month and never ask again, so leaving for another month
+    and coming back kept that month's data, and a clock-in, an automatic close or an HR correction only
+    appeared after a hard refresh. The server rows paint the first frame; every answer is keyed by month,
+    so a slow reply for one month can never fill another. `version` bumps on any change to this person's
+    attendance (realtime) and when the tab comes back into view, which re-reads the visible month.
+  */
+  const [loaded, setLoaded] = React.useState<{ month: string; rows: AttendanceDay[] }>({ month: initialMonth, rows: initialDays });
+  const [version, setVersion] = React.useState(0);
+  const days = loaded.month === month ? loaded.rows : null;
+
   React.useEffect(() => {
-    if (month === initialMonth) return;
     let alive = true;
-    const t = setTimeout(() => setDays(null), 0);
     createClient().rpc("my_attendance", { p_from: bounds.from, p_to: bounds.to }).then(({ data, error }) => {
       if (!alive) return;
-      if (error) { toast.push(error.message, "danger"); setDays([]); return; }
-      setDays((data || []) as AttendanceDay[]);
+      if (error) { toast.push(error.message, "danger"); setLoaded((prev) => (prev.month === month ? prev : { month, rows: [] })); return; }
+      setLoaded({ month, rows: (data || []) as AttendanceDay[] });
     });
-    return () => { alive = false; clearTimeout(t); };
-  }, [month, initialMonth, bounds.from, bounds.to, toast]);
+    return () => { alive = false; };
+  }, [month, bounds.from, bounds.to, version, toast]);
+
+  React.useEffect(() => onAttendanceChange(profile.id, () => setVersion((v) => v + 1)), [profile.id]);
 
   /*
     The selected day's exceptions, so the detail can say HOW late ("Late (1h 14m)") and whether an early
@@ -73,7 +85,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
       if (alive) setDayEx({ day: selected, rows: (data || []) as DayException[] });
     });
     return () => { alive = false; };
-  }, [selected]);
+  }, [selected, version]);
 
   const byDay = React.useMemo(() => new Map((days || []).map((d) => [d.day, d])), [days]);
   const worked = (days || []).filter((d) => !["leave", "absent"].includes(d.status));
@@ -225,15 +237,13 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
           </Card>
         </div>
 
-        {/* Right column: exceptions, then the day detail directly under them. The two columns stack
-            independently, so a long exceptions list never leaves a gap in the left column.
-            Stretched to the row so the sticky day detail can follow the calendar down the page. */}
-        <div className="space-y-[var(--s3)] min-w-0 lg:self-stretch">
-          <MyExceptions from={bounds.from} to={bounds.to > today ? today : bounds.to} />
+        {/* Right column: the day detail beside the calendar, then my exceptions under it. The two
+            columns stack independently, so a long exceptions list never leaves a gap on the left. */}
+        <div className="space-y-[var(--s3)] min-w-0">
           {/* Wrapper rather than a ref on Card: Card is a shared primitive used on every screen and
-              is not typed to take one, and this needs no change there. Sticky on a wide screen so the
-              answer stays beside the calendar while the Days list is scrolled. */}
-          <div ref={detailRef} className="min-w-0 scroll-mt-[calc(var(--topbar-h)+12px)] lg:sticky lg:top-[calc(var(--topbar-h)+12px)]">
+              is not typed to take one, and this needs no change there. Not sticky: My exceptions sits
+              under it, and a sticky panel would slide over that card. */}
+          <div ref={detailRef} className="min-w-0 scroll-mt-[calc(var(--topbar-h)+12px)]">
             <Card>
               <CardHeader title={selected ? dayLabel(selected, { weekday: "long", day: "numeric", month: "long" }) : "Day detail"} subtitle={selected ? undefined : "Select a day on the calendar"} />
               <div className="px-[var(--s4)] pb-[var(--s4)] text-sm">
@@ -264,6 +274,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
               </div>
             </Card>
           </div>
+          <MyExceptions from={bounds.from} to={bounds.to > today ? today : bounds.to} version={version} />
         </div>
       </div>
 

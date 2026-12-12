@@ -10,6 +10,7 @@ import { Switch } from "@/components/admin/AdminBits";
 import { Blink } from "@/components/providers/ActivityProvider";
 import { cn, slugify } from "@/lib/utils";
 import type { BreakPolicy, BreakType, ShiftLite } from "./lib";
+import { useServerState } from "@/lib/useServerState";
 
 /* ------------------------------------------------------------ types */
 type TypeDraft = { id?: string; key: string; name: string; max_minutes: number; paid: boolean; requires_note: boolean; active: boolean; sort_order: number; color: string };
@@ -101,8 +102,8 @@ function PolicyForm({ draft, shifts, onClose, onSaved }: { draft: PolicyDraft; s
 export function BreaksTab({ initialTypes, initialPolicies, shifts, canEdit }: { initialTypes: BreakType[]; initialPolicies: BreakPolicy[]; shifts: ShiftLite[]; canEdit: boolean }) {
   const { departments } = useSession();
   const toast = useToast();
-  const [types, setTypes] = React.useState(initialTypes);
-  const [policies, setPolicies] = React.useState(initialPolicies);
+  const [types, setTypes] = useServerState(initialTypes);
+  const [policies, setPolicies] = useServerState(initialPolicies);
   const [typeDraft, setTypeDraft] = React.useState<TypeDraft | null>(null);
   const [policyDraft, setPolicyDraft] = React.useState<PolicyDraft | null>(null);
   const deptName = (id: string | null) => (id ? departments.find((d) => d.id === id)?.name || "—" : "Company default");

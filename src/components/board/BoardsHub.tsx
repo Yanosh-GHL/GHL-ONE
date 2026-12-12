@@ -14,6 +14,7 @@ import { ago, cn } from "@/lib/utils";
 import type { BoardKind, BoardTemplateKey, BoardVisibility } from "@/lib/live/types";
 import { BoardTemplateGallery, templateDoc } from "./BoardTemplates";
 import type { BoardRow } from "./useBoardDoc";
+import { useServerState } from "@/lib/useServerState";
 
 type Tab = "all" | "mine" | "team" | "department" | "project" | "shared" | "favourites" | "archived";
 
@@ -25,7 +26,7 @@ export function BoardsHub({ boards: initial, favorites: initialFavorites }: { bo
   const { profile, people, departments } = useSession();
   const router = useRouter();
   const toast = useToast();
-  const [boards, setBoards] = React.useState(initial);
+  const [boards, setBoards] = useServerState(initial);
   const [favorites, setFavorites] = React.useState<string[]>(initialFavorites);
   const [tab, setTab] = React.useState<Tab>("all");
   const [q, setQ] = React.useState("");

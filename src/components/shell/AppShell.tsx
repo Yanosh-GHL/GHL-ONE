@@ -28,6 +28,7 @@ import { PushRegistrar } from "@/components/notifications/PushOptIn";
 import { NotificationToaster } from "@/components/notifications/NotificationToaster";
 import { InstallAppMenuItem, InstallPrompt } from "@/components/shell/InstallApp";
 import { AttendanceNudges } from "@/components/attendance/AttendanceNudges";
+import { LiveDataProvider } from "@/components/providers/LiveDataProvider";
 
 /*
   The Buddy panel (≈2,500 lines with its composer, history and message renderer) starts closed, yet
@@ -588,6 +589,7 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
       <PushRegistrar />
       {/* New notifications pop up while you are in the app; the badge alone was easy to miss. */}
       <NotificationToaster />
+      <LiveDataProvider userId={profile.id} />
     </ToastProvider>
   );
 }

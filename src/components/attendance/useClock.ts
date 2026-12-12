@@ -4,6 +4,7 @@ import * as React from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useSession } from "@/components/providers/SessionProvider";
 import { deriveClock, istDay, istDayRange, type AttendanceEvent, type ClockKind, type ClockMode, type ClockSnapshot } from "./attendanceUtils";
+import { announceDataChange } from "@/components/providers/LiveDataProvider";
 
 export type ClockActionInput = { kind: ClockKind; mode?: ClockMode; note?: string; shareLocation?: boolean; /** `break_types.key` for `break_start` (defaults to tea) */ breakType?: string };
 export type ClockActionResult = {
@@ -119,6 +120,7 @@ export function useClock() {
       const r = data && typeof data === "object" && !Array.isArray(data) ? (data as { id?: string; at?: string; coverage_warning?: boolean; break_max_minutes?: number | null }) : {};
       // Write first, then show it: confirm the row is really there before saying so.
       const fresh = await reload();
+      announceDataChange("attendance_events");
       const saved = fresh?.find((e) => e.id === r.id);
       if (fresh && r.id && !saved) {
         return { error: "The server accepted this but it did not show up when read back. Refresh the page to check before trying again." };

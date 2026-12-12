@@ -29,6 +29,14 @@ export function CalendarClient({ initialItems, initialWindow, leaves, projects, 
   const [selected, setSelected] = React.useState<Date | null>(null);
   const [items, setItems] = React.useState<CalItem[]>(initialItems);
   const [win, setWin] = React.useState({ from: new Date(initialWindow.from), to: new Date(initialWindow.to) });
+  // A background refresh (LiveDataProvider) sends new items for the server's window. Take them and
+  // that window together; if the person had moved elsewhere, the loader below re-reads that range.
+  const [seenItems, setSeenItems] = React.useState(initialItems);
+  if (seenItems !== initialItems) {
+    setSeenItems(initialItems);
+    setItems(initialItems);
+    setWin({ from: new Date(initialWindow.from), to: new Date(initialWindow.to) });
+  }
   const [loading, setLoading] = React.useState(false);
   const [kinds, setKinds] = React.useState<Set<EventKind>>(() => new Set(KINDS));
   const [project, setProject] = React.useState("");

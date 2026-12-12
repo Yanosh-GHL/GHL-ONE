@@ -10,6 +10,7 @@ import { useSession } from "@/components/providers/SessionProvider";
 import { Blink } from "@/components/providers/ActivityProvider";
 import { APPROVAL_STATUS_LABEL, APPROVAL_STATUS_TONE, cn, isLeadPlus, isManagerPlus, fmtDate } from "@/lib/utils";
 import { addDays, dayLabel, hhmm, istDay, weekStart, type RosterRow, type Shift, type ShiftSwap } from "./attendanceUtils";
+import { useServerState } from "@/lib/useServerState";
 
 type Person = { user_id: string; full_name: string; department_id: string | null };
 
@@ -22,7 +23,7 @@ export function RosterTab({ shifts, initialSwaps }: { shifts: Shift[]; initialSw
   const [start, setStart] = React.useState(() => weekStart(today));
   const [dept, setDept] = React.useState(profile.department_id || "");
   const [rows, setRows] = React.useState<RosterRow[] | null>(null);
-  const [swaps, setSwaps] = React.useState<ShiftSwap[]>(initialSwaps);
+  const [swaps, setSwaps] = useServerState<ShiftSwap[]>(initialSwaps);
   const [assignOpen, setAssignOpen] = React.useState(false);
   const [swapOpen, setSwapOpen] = React.useState<string | null>(null); // day
   const [busy, setBusy] = React.useState<string | null>(null);

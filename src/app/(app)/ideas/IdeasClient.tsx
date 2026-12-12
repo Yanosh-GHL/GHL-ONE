@@ -10,6 +10,7 @@ import { PersonChip } from "@/components/tasks/TaskBits";
 import { useSession } from "@/components/providers/SessionProvider";
 import { createClient } from "@/lib/supabase/client";
 import { ago, cn, isManagerPlus, type Tables } from "@/lib/utils";
+import { useServerState } from "@/lib/useServerState";
 
 type Idea = Tables<"ideas">;
 const STATUSES = ["open", "under_review", "accepted", "converted", "declined"] as const;
@@ -23,7 +24,7 @@ export function IdeasClient({ ideas: initial, myVotes: initialVotes, openNew }: 
   const toast = useToast();
   const manager = isManagerPlus(profile.role);
   const [tab, setTab] = React.useState<"ideas" | "suggestions">(sp.get("tab") === "suggestions" ? "suggestions" : "ideas");
-  const [ideas, setIdeas] = React.useState(initial);
+  const [ideas, setIdeas] = useServerState(initial);
   const [voted, setVoted] = React.useState<Set<string>>(() => new Set(initialVotes));
   const [sort, setSort] = React.useState<"votes" | "newest">("votes");
   const [status, setStatus] = React.useState("");

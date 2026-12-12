@@ -9,6 +9,7 @@ import { ago, cn, fmtDate, humanize, ROLE_LABEL, type Tables } from "@/lib/utils
 import type { Json } from "@/lib/database.types";
 import { LevelPill, PersonLine, ResourceTypePill, Metric } from "./AdminBits";
 import { resourceHref } from "./resourceLabels";
+import { useServerState } from "@/lib/useServerState";
 
 export type SecurityEventRow = Tables<"security_events">;
 export type SecurityAuditRow = Pick<Tables<"audit_logs">, "id" | "action" | "entity_type" | "entity_id" | "summary" | "actor_id" | "created_at" | "new_value">;
@@ -33,7 +34,7 @@ function detailText(j: Json | null) {
 }
 
 export function SecurityCenter({ events: initialEvents, audit, guests, expiringGrants }: { events: SecurityEventRow[]; audit: SecurityAuditRow[]; guests: GuestRow[]; expiringGrants: ExpiringGrant[] }) {
-  const [events, setEvents] = React.useState(initialEvents);
+  const [events, setEvents] = useServerState(initialEvents);
   const [kind, setKind] = React.useState("");
   const [loading, setLoading] = React.useState(false);
   const [now] = React.useState(() => Date.now());

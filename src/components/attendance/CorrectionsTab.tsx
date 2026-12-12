@@ -10,6 +10,7 @@ import { PersonChip } from "@/components/tasks/TaskBits";
 import { useSession } from "@/components/providers/SessionProvider";
 import { ago, fmtDate, humanize, isManagerPlus, type Tables } from "@/lib/utils";
 import { ATT_STATUS_LABEL, ATT_STATUS_TONE, CORRECTABLE_STATUSES, dayLabel, istDay, type AttendanceDay } from "./attendanceUtils";
+import { useServerState } from "@/lib/useServerState";
 
 type HelpRow = Pick<Tables<"help_requests">, "id" | "title" | "status" | "created_at" | "form_data" | "details" | "owner_id">;
 const HELP_TONE: Record<string, string> = { new: "tone-warn", accepted: "tone-info", working: "tone-info", waiting: "tone-orange", completed: "tone-success", declined: "tone-muted" };
@@ -112,7 +113,7 @@ function RequestCorrection({ hrDepartmentId, serviceId, initialRequests }: { hrD
   const [leftAt, setLeftAt] = React.useState("");
   const [details, setDetails] = React.useState("");
   const [busy, setBusy] = React.useState(false);
-  const [requests, setRequests] = React.useState<HelpRow[]>(initialRequests);
+  const [requests, setRequests] = useServerState<HelpRow[]>(initialRequests);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();

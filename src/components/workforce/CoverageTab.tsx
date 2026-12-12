@@ -10,6 +10,7 @@ import { Blink } from "@/components/providers/ActivityProvider";
 import { cn } from "@/lib/utils";
 import { addDays, dayLabel, hhmm, isoWeekday } from "@/components/attendance/attendanceUtils";
 import { RISK_LABEL, RISK_TONE, WEEKDAY_SHORT, type CoverageRequirement, type ForecastRow } from "./lib";
+import { useServerState } from "@/lib/useServerState";
 
 const RISK_BG: Record<string, string> = { ok: "var(--success)", thin: "var(--warn)", uncovered: "var(--danger)", weekend: "var(--line-strong)" };
 
@@ -174,7 +175,7 @@ export function CoverageTab({ today, initialRequirements, canEdit }: { today: st
   const { departments } = useSession();
   const toast = useToast();
   const [dept, setDept] = React.useState("");
-  const [rows, setRows] = React.useState<CoverageRequirement[]>(initialRequirements);
+  const [rows, setRows] = useServerState<CoverageRequirement[]>(initialRequirements);
   const [draft, setDraft] = React.useState<Draft | null>(null);
   const deptName = (id: string) => departments.find((d) => d.id === id)?.name || "—";
 
