@@ -88,9 +88,23 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
   const administrative = current?.mode === "platform_admin";
   const t = q.trim().toLowerCase();
   const match = (...v: (string | null | undefined)[]) => !t || v.some((x) => (x || "").toLowerCase().includes(t));
-  const mine = (items || []).filter((w) => w.mode === "member" && match(w.name, w.slug, w.tenant_code));
-  const staff = (items || []).filter((w) => w.mode === "platform_admin" && match(w.name, w.slug, w.tenant_code));
-  const saved = (accounts?.enabled ? accounts.saved : []).filter((a) => a.id !== profile.id);
+  /*
+    Each company is listed once, in the first section that applies:
+      1. the signed-in account is a member      → switch in place
+      2. a saved account on this browser is one → switch account + company
+      3. neither, but platform staff            → Administrator Mode (reason, audited)
+    The two sources (my_workspaces from the database, saved accounts from this browser's cookie) do
+    not know about each other, so the de-duplication happens here. Display only: every entry is still
+    re-checked by set_active_workspace as the account that makes it.
+  */
+  const allMine = (items || []).filter((w) => w.mode === "member");
+  const mineIds = new Set(allMine.map((w) => w.org_id));
+  const savedAll = (accounts?.enabled ? accounts.saved : []).filter((a) => a.id !== profile.id);
+  const saved = savedAll.map((a) => ({ ...a, orgs: a.orgs.filter((o) => !mineIds.has(o.id)), coveredAbove: a.orgs.length > 0 && a.orgs.every((o) => mineIds.has(o.id)) }));
+  const savedIds = new Set(saved.flatMap((a) => a.orgs.map((o) => o.id)));
+  const mine = allMine.filter((w) => match(w.name, w.slug, w.tenant_code));
+  // The company you are in right now in Administrator Mode stays listed (ticked, with Leave).
+  const staff = (items || []).filter((w) => w.mode === "platform_admin" && (w.active || !savedIds.has(w.org_id)) && match(w.name, w.slug, w.tenant_code));
   const vaultOn = !!accounts?.enabled;
 
   async function enter(w: Workspace, why?: string) {
@@ -127,7 +141,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
   }
 
   async function viaAccount(accountId: string, orgId: string) {
-    setBusy(accountId + orgId);
+    setBusy(orgId ? accountId + orgId : accountId);
     clearScreenCache();
     const err = await switchToAccount(accountId, orgId);
     if (err) { setBusy(null); toast.push(err, "danger"); }
@@ -222,14 +236,23 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
             {/* 2. Other accounts saved on this browser */}
             {saved.map((a) => (
               <Section key={a.id} title={a.email} hint="Saved account">
-                {(a.orgs.length ? a.orgs : [{ id: "", name: a.org || "Its own company", code: null, accent: null }])
-                  .filter((o) => match(o.name, o.code, a.email))
-                  .map((o) => (
-                    <Row key={a.id + o.id} onClick={() => viaAccount(a.id, o.id)} busy={busy === a.id + o.id} disabled={!!busy} title={`Switch to ${a.email} in ${o.name}`}>
-                      <CompanyBadge name={o.name} logoUrl={null} accent={o.accent} size="md" />
-                      <RowText name={o.name} sub={`as ${a.name}`} />
-                    </Row>
-                  ))}
+                {a.orgs.length === 0 ? (
+                  // Every company of this account is already listed above (or none is known):
+                  // keep the account itself reachable.
+                  <Row onClick={() => viaAccount(a.id, "")} busy={busy === a.id} disabled={!!busy} title={`Switch to ${a.email}`}>
+                    <span className="w-7 h-7 rounded-[var(--radius-sm)] sunken flex items-center justify-center shrink-0"><UserPlus size={13} className="text-muted" /></span>
+                    <RowText name="Switch to this account" sub={a.coveredAbove ? `as ${a.name} · its companies are listed above` : `as ${a.name}${a.org ? ` · ${a.org}` : ""}`} />
+                  </Row>
+                ) : (
+                  a.orgs
+                    .filter((o) => match(o.name, o.code, a.email))
+                    .map((o) => (
+                      <Row key={a.id + o.id} onClick={() => viaAccount(a.id, o.id)} busy={busy === a.id + o.id} disabled={!!busy} title={`Switch to ${a.email} in ${o.name}`}>
+                        <CompanyBadge name={o.name} logoUrl={null} accent={o.accent} size="md" />
+                        <RowText name={o.name} sub={`as ${a.name}`} />
+                      </Row>
+                    ))
+                )}
               </Section>
             ))}
 
