@@ -10,6 +10,7 @@ import { Blink } from "@/components/providers/ActivityProvider";
 import { cn } from "@/lib/utils";
 import { addDays, dayLabel, downloadText, fmtHours, fmtMinutes, isoWeekday, toCsv } from "@/components/attendance/attendanceUtils";
 import { asSummary, type SummaryData } from "./lib";
+import { useWorkingDays } from "@/components/attendance/useWorkingDays";
 
 const SERIES: { key: "present" | "late" | "remote" | "leave" | "absent"; label: string; color: string }[] = [
   { key: "present", label: "Present", color: "var(--success)" },
@@ -21,6 +22,8 @@ const SERIES: { key: "present" | "late" | "remote" | "leave" | "absent"; label: 
 
 export function SummaryTab({ today }: { today: string }) {
   const toast = useToast();
+  // The company's working week is the same for everyone (0091); the viewer's shift carries it.
+  const workDays = useWorkingDays();
   const [from, setFrom] = React.useState(addDays(today, -13));
   const [to, setTo] = React.useState(today);
   const [dept, setDept] = React.useState("");
@@ -98,7 +101,7 @@ export function SummaryTab({ today }: { today: string }) {
               <div className="flex items-end gap-1 h-44 min-w-[560px]">
                 {days.map((d) => {
                   const h = (n: number) => `${(n / maxDay) * 100}%`;
-                  const weekend = isoWeekday(d.day) >= 6;
+                  const weekend = !!workDays && !workDays.includes(isoWeekday(d.day));
                   return (
                     <div key={d.day} className="flex-1 min-w-[18px] flex flex-col justify-end h-full group" title={`${dayLabel(d.day)} · ${d.present} present (${d.late} late, ${d.remote} remote) · ${d.leave} leave · ${d.absent} absent · avg ${fmtMinutes(d.avg_minutes)}`}>
                       <div className="w-full flex flex-col-reverse rounded-t-[3px] overflow-hidden" style={{ height: h(d.present + d.leave + d.absent) }}>

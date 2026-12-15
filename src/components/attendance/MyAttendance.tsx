@@ -11,6 +11,7 @@ import { WhatIsRecorded } from "@/components/people/PrivacyCenter";
 import { ClockCard } from "./ClockWidget";
 import { MyExceptions } from "./MyExceptions";
 import { onAttendanceChange } from "./attendanceLive";
+import { useWorkingDays } from "./useWorkingDays";
 import { ATT_STATUS_COLOR, ATT_STATUS_LABEL, ATT_STATUS_TONE, MODE_LABEL, absenceText, dayLabel, fmtHours, fmtMinutes, isoWeekday, istDay, istTime, monthBounds, type AttendanceDay } from "./attendanceUtils";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -41,6 +42,9 @@ function avgTime(days: AttendanceDay[]) {
 export function MyAttendance({ initialDays, initialMonth }: { initialDays: AttendanceDay[]; initialMonth: string }) {
   const toast = useToast();
   const { profile } = useSession();
+  const workDays = useWorkingDays();
+  /** A day off by the person's own shift — not "Saturday or Sunday". Until the shift loads, nothing is shaded. */
+  const isDayOff = (day: string) => !!workDays && !workDays.includes(isoWeekday(day));
   const today = istDay();
   const [month, setMonth] = React.useState(initialMonth); // YYYY-MM
   const [selected, setSelected] = React.useState<string | null>(null);
@@ -172,7 +176,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                   {cells.map((day, i) => {
                     if (!day) return <div key={`e${i}`} />;
                     const d = byDay.get(day);
-                    const weekend = isoWeekday(day) >= 6;
+                    const weekend = isDayOff(day);
                     const future = day > today;
                     const color = d ? ATT_STATUS_COLOR[d.status] || "var(--line-strong)" : undefined;
                     const Icon = d ? ATT_STATUS_ICON[d.status] : undefined;
@@ -251,7 +255,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                 {!selected ? (
                   <div className="text-muted text-xs">Each day shows exactly what was recorded: first in, last out, break time and the resulting status. Corrections made by a manager are marked and carry a note.</div>
                 ) : !sel ? (
-                  <div className="text-muted">{selected > today ? "In the future." : isoWeekday(selected) >= 6 ? "Weekend — nothing recorded." : "No clock-in recorded. If you worked that day, request a correction from the Corrections tab."}</div>
+                  <div className="text-muted">{selected > today ? "In the future." : isDayOff(selected) ? "Day off — not one of your working days." : "No clock-in recorded. If you worked that day, request a correction from the Corrections tab."}</div>
                 ) : (
                   <div className="space-y-2">
                     {/* One status, stated once, with the reason in brackets. "Late" used to appear twice —
