@@ -11,6 +11,7 @@ import { clearScreenCache } from "@/lib/screens";
 import { rpcError, STATUS_LABEL, STATUS_TONE, type Workspace } from "@/components/platform/lib";
 import { CompanyBadge } from "@/components/platform/CompanyBadge";
 import { SWITCH_NOTE_KEY, addAccount, switchToAccount, useSavedAccounts } from "@/components/shell/AccountSwitcher";
+import { SwitchingOverlay, hideSwitching, isSwitching, showSwitching } from "@/components/shell/SwitchingOverlay";
 
 /**
  * The always-visible tenant indicator (§22, §23, §24) — and the one place to change company.
@@ -46,6 +47,16 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
   const [busy, setBusy] = React.useState<string | null>(null);
   const ref = React.useRef<HTMLDivElement>(null);
   const { state: accounts } = useSavedAccounts(open);
+  // A company switch refreshes in place; the overlay stays until React has finished re-rendering
+  // the new company's server components, then goes by itself.
+  const [refreshing, startRefresh] = React.useTransition();
+  const waitingForRefresh = React.useRef(false);
+  React.useEffect(() => {
+    if (!refreshing && waitingForRefresh.current) {
+      waitingForRefresh.current = false;
+      hideSwitching();
+    }
+  }, [refreshing]);
 
   const load = React.useCallback(async () => {
     const rows = await fetchWorkspaces();
@@ -108,10 +119,13 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
   const vaultOn = !!accounts?.enabled;
 
   async function enter(w: Workspace, why?: string) {
+    if (isSwitching()) return;
     setBusy(w.org_id);
+    showSwitching(w.mode === "platform_admin" ? `Entering ${w.name}…` : `Switching to ${w.name}…`);
     const { error } = await createClient().rpc("set_active_workspace", { p_org: w.org_id, p_reason: why || undefined });
     setBusy(null);
     if (error) {
+      hideSwitching();
       toast.push(rpcError(error.message), "danger");
       return;
     }
@@ -122,25 +136,35 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
     setQ("");
     toast.push(w.mode === "platform_admin" ? `Entered ${w.name} in Administrator Mode` : `Switched to ${w.name}`, "success");
     // Every server component must re-read against the new tenant — never mix two companies in one view.
-    router.push("/");
-    router.refresh();
+    waitingForRefresh.current = true;
+    startRefresh(() => {
+      router.push("/");
+      router.refresh();
+    });
     load();
   }
 
   async function leave() {
+    if (isSwitching()) return;
     setBusy("leave");
+    showSwitching("Leaving Administrator Mode…");
     const { error } = await createClient().rpc("leave_admin_mode");
     setBusy(null);
-    if (error) { toast.push(rpcError(error.message), "danger"); return; }
+    if (error) { hideSwitching(); toast.push(rpcError(error.message), "danger"); return; }
     clearScreenCache();
     setOpen(false);
     toast.push("Left Administrator Mode — you are back in your own company", "success");
-    router.push("/");
-    router.refresh();
+    waitingForRefresh.current = true;
+    startRefresh(() => {
+      router.push("/");
+      router.refresh();
+    });
     load();
   }
 
   async function viaAccount(accountId: string, orgId: string) {
+    if (isSwitching()) return;
+    setOpen(false);
     setBusy(orgId ? accountId + orgId : accountId);
     clearScreenCache();
     const err = await switchToAccount(accountId, orgId);
@@ -148,6 +172,8 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
   }
 
   async function add() {
+    if (isSwitching()) return;
+    setOpen(false);
     setBusy("add");
     const err = await addAccount();
     if (err) { setBusy(null); toast.push(err, "danger"); }
@@ -168,6 +194,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
 
   return (
     <div ref={ref} className={cn("relative shrink-0", className)}>
+      <SwitchingOverlay onTimeout={() => { setBusy(null); toast.push("Switching is taking longer than expected. Check your connection, then try again.", "danger"); }} />
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}

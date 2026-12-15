@@ -5,6 +5,7 @@ import { Loader2, LogOut, UserPlus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar } from "@/components/ui";
 import { cn } from "@/lib/utils";
+import { SwitchingOverlay, hideSwitching, isSwitching, showSwitching } from "@/components/shell/SwitchingOverlay";
 
 /**
  * Switch account / Add account (server side: src/app/api/accounts/route.ts, src/lib/accountVault.ts).
@@ -53,11 +54,14 @@ export function useSavedAccounts(load = true) {
 
 /** Switch to a saved account — and, optionally, straight into one of its companies. */
 export async function switchToAccount(id: string, org?: string): Promise<string | null> {
+  if (isSwitching()) return null;   // one switch at a time
+  showSwitching("Switching account…");
   // The open page must not refresh the outgoing session while the server swaps it.
   try { await createClient().auth.stopAutoRefresh(); } catch { /* ignore */ }
   const r = await post({ action: "switch", id, org });
   if (!r.ok) {
     try { await createClient().auth.startAutoRefresh(); } catch { /* ignore */ }
+    hideSwitching();
     return r.error || "Could not switch account.";
   }
   if (r.warning) { try { window.sessionStorage.setItem(SWITCH_NOTE_KEY, r.warning); } catch { /* private mode */ } }
@@ -67,10 +71,13 @@ export async function switchToAccount(id: string, org?: string): Promise<string 
 
 /** Save the active account and go to the sign-in page for another one. Returns an error, or navigates. */
 export async function addAccount(): Promise<string | null> {
+  if (isSwitching()) return null;
+  showSwitching("Opening sign-in…");
   try { await createClient().auth.stopAutoRefresh(); } catch { /* ignore */ }
   const r = await post({ action: "add" });
   if (!r.ok) {
     try { await createClient().auth.startAutoRefresh(); } catch { /* ignore */ }
+    hideSwitching();
     return r.error || "Could not add an account.";
   }
   goAfterChange(r.redirect);
@@ -119,8 +126,9 @@ export function AccountMenuSection({ currentId }: { currentId: string }) {
   }
   async function signOutAll() {
     setBusy("all"); setError(null);
+    showSwitching("Signing out of all accounts…");
     const r = await post({ action: "signout_all" });
-    if (!r.ok) { setError(r.error || "Could not sign out."); setBusy(null); return; }
+    if (!r.ok) { hideSwitching(); setError(r.error || "Could not sign out."); setBusy(null); return; }
     goAfterChange(r.redirect);
   }
 
@@ -174,6 +182,7 @@ export function SavedAccountsOnLogin({ adding }: { adding: boolean }) {
 
   return (
     <div className="mb-[var(--s3)] space-y-2">
+      <SwitchingOverlay onTimeout={() => { setBusy(null); setError("Switching is taking longer than expected. Check your connection and try again."); }} />
       {adding && (
         <div className="rounded-[var(--radius-sm)] tone-info px-2.5 py-2 text-xs">
           Sign in to the account you want to add. {saved[0] ? <>Your account <b>{saved[0].email}</b> stays signed in on this browser.</> : null}
