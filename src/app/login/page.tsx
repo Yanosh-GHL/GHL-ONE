@@ -8,6 +8,7 @@ import { MailCheck } from "lucide-react";
 import { Button, Field, Input, PasswordInput } from "@/components/ui";
 import { authErrorMessage, authErrorFromUrl } from "@/lib/authErrors";
 import { SignupForm } from "@/components/auth/SignupForm";
+import { SavedAccountsOnLogin } from "@/components/shell/AccountSwitcher";
 import { Suspense } from "react";
 
 function LoginInner() {
@@ -137,6 +138,8 @@ function LoginInner() {
               onExisting={() => { setMode("signin"); setErr("This email already has an account. Sign in, or use “Forgot password?” to set a new password."); }}
             />
           ) : (
+          <>
+          {mode === "signin" && <SavedAccountsOnLogin adding={params.get("add") === "1"} />}
           <form onSubmit={submit} className="space-y-3">
             <Field label="Work email">
               <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@company.com" autoComplete="email" />
@@ -156,6 +159,7 @@ function LoginInner() {
               {mode === "signin" ? "Sign in" : "Send reset link"}
             </Button>
           </form>
+          </>
           )}
           <div className="text-sm text-muted mt-4 text-center">
             {mode === "signin" ? (

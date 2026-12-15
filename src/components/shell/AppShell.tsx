@@ -27,6 +27,7 @@ import { BreakGlassBanner } from "@/components/platform/BreakGlassDialog";
 import { PushRegistrar } from "@/components/notifications/PushOptIn";
 import { NotificationToaster } from "@/components/notifications/NotificationToaster";
 import { InstallAppMenuItem, InstallPrompt } from "@/components/shell/InstallApp";
+import { AccountMenuSection, AccountSwitchWatcher } from "@/components/shell/AccountSwitcher";
 import { AttendanceNudges } from "@/components/attendance/AttendanceNudges";
 import { LiveDataProvider } from "@/components/providers/LiveDataProvider";
 
@@ -482,7 +483,7 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
                     <ChevronDown size={13} className="text-muted hidden sm:block" />
                   </button>
                 }
-                width={230}
+                width={250}
               >
                 {/*
                   Everything the sidebar block used to say, in the one place identity now lives.
@@ -526,12 +527,15 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
                     {dndActive && <button type="button" onClick={() => setDnd(null)} className="pill tone-violet hover:opacity-80">Off</button>}
                   </div>
                 </div>
+                {/* Other accounts saved on this browser: switch, add, remove (all users). */}
+                <AccountMenuSection currentId={profile.id} />
                 {/* `/auth/signout` is a Route Handler, not a page: it clears the session cookies
                     server-side and redirects. `router.push` cannot navigate to one, so this has to
                     be a real document request. */}
                 {/* eslint-disable-next-line @next/next/no-location-assign-relative-destination */}
                 <MenuItem icon={<LogOut size={14} />} onClick={() => (window.location.href = "/auth/signout")} danger>Sign out</MenuItem>
               </Menu>
+              <AccountSwitchWatcher />
             </div>
           </header>
 

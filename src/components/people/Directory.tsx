@@ -4,7 +4,7 @@ import { Blink } from "@/components/providers/ActivityProvider";
 
 import * as React from "react";
 import Link from "next/link";
-import { Users, LayoutGrid, Network, X, MoreHorizontal, MessageSquareHeart, Trophy } from "lucide-react";
+import { Users, LayoutGrid, Network, X, MoreHorizontal, MessageSquareHeart, Trophy, UserPlus } from "lucide-react";
 import { Avatar, EmptyState, PageHeader, SearchInput, Select, Menu, MenuItem } from "@/components/ui";
 import { FeedbackModal } from "@/components/growth/FeedbackModal";
 import { KudosModal } from "@/components/growth/KudosModal";
@@ -18,7 +18,7 @@ import { OrgChart } from "./OrgChart";
 
 const ROLES: RoleLevel[] = ["super_admin", "director", "executive", "department_head", "manager", "team_lead", "employee", "intern", "consultant", "vendor", "guest"];
 
-export function Directory({ people, initial }: { people: DirectoryPerson[]; initial?: { q?: string; department?: string; view?: "grid" | "org" } }) {
+export function Directory({ people, initial, canInvite }: { people: DirectoryPerson[]; initial?: { q?: string; department?: string; view?: "grid" | "org" }; canInvite?: boolean }) {
   const { departments, profile } = useSession();
   const [q, setQ] = React.useState(initial?.q || "");
   const [dept, setDept] = React.useState(initial?.department || "");
@@ -63,6 +63,8 @@ export function Directory({ people, initial }: { people: DirectoryPerson[]; init
         actions={
           <>
           <AccountRequestsLink />
+          {/* Company Super Admin only: the existing invitation form in Admin → Invitations, for this company. */}
+          {canInvite && <Link href="/admin?tab=invites" className="btn btn-sm btn-primary"><UserPlus size={14} /> Add people</Link>}
           <div className="inline-flex rounded-[var(--radius-sm)] border overflow-hidden">
             <button className={cn("btn btn-sm rounded-none border-0", view === "grid" ? "btn-primary" : "btn-ghost")} aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid size={14} /> Directory</button>
             <button className={cn("btn btn-sm rounded-none border-0", view === "org" ? "btn-primary" : "btn-ghost")} aria-pressed={view === "org"} onClick={() => setView("org")}><Network size={14} /> Org chart</button>

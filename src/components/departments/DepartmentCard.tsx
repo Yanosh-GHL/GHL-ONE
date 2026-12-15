@@ -38,11 +38,12 @@ export function HealthRing({ score, size = 56, stroke = 6 }: { score: number; si
   );
 }
 
-export function DepartmentCard({ d }: { d: DepartmentHealth }) {
+/** `reserveCorner`: leave room bottom-right for an Edit button laid over the card (DepartmentsManager). */
+export function DepartmentCard({ d, reserveCorner }: { d: DepartmentHealth; reserveCorner?: boolean }) {
   const head = usePerson(d.head_id);
   const score = departmentScore(d);
   return (
-    <Link href={`/departments/${d.slug}`} className="card card-hover p-[var(--s4)] flex flex-col gap-3 min-w-0">
+    <Link href={`/departments/${d.slug}`} className="card card-hover p-[var(--s4)] flex flex-col gap-3 min-w-0 flex-1">
       <div className="flex items-start gap-3">
         <span className="w-10 h-10 rounded-[var(--radius-sm)] flex items-center justify-center text-white font-semibold shrink-0" style={{ background: d.color }}>{d.name.slice(0, 1)}</span>
         <div className="min-w-0 flex-1">
@@ -57,7 +58,7 @@ export function DepartmentCard({ d }: { d: DepartmentHealth }) {
         <Cell icon={<AlertTriangle size={12} />} label="Overdue" value={d.overdue} tone={d.overdue ? "text-danger" : undefined} />
         <Cell icon={<Lock size={12} />} label="Blocked" value={d.blocked} tone={d.blocked ? "text-danger" : undefined} />
       </div>
-      <div className="flex items-center gap-2 text-[11px] text-muted flex-wrap mt-auto">
+      <div className={cn("flex items-center gap-2 text-[11px] text-muted flex-wrap mt-auto", reserveCorner && "pr-9")}>
         <span className="inline-flex items-center gap-1"><FolderKanban size={12} /> {d.projects} project{d.projects !== 1 ? "s" : ""}</span>
         {d.at_risk > 0 && <span className="pill tone-warn">{d.at_risk} at risk</span>}
         {d.critical > 0 && <span className="pill tone-danger">{d.critical} critical</span>}

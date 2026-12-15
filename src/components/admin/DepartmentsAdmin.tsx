@@ -125,7 +125,7 @@ export function DepartmentsAdmin({ departments, teams }: { departments: Dept[]; 
   );
 }
 
-function DepartmentModal({ dept, onClose, nextPosition }: { dept: Dept | "new" | null; onClose: () => void; nextPosition: number }) {
+export function DepartmentModal({ dept, onClose, nextPosition }: { dept: Dept | "new" | null; onClose: () => void; nextPosition: number }) {
   if (!dept) return null;
   return <DepartmentForm key={dept === "new" ? "new" : dept.id} dept={dept} onClose={onClose} nextPosition={nextPosition} />;
 }
@@ -153,9 +153,10 @@ function DepartmentForm({ dept, onClose, nextPosition }: { dept: Dept | "new"; o
     setBusy(true);
     const supabase = createClient();
     const payload = { name: name.trim(), slug: slugify(slug) || slugify(name), description: description.trim() || null, color, head_id: headId || null, position };
-    const { error } = isNew ? await supabase.from("departments").insert({ ...payload, org_id: profile.org_id }) : await supabase.from("departments").update(payload).eq("id", d!.id);
+    const { error } = isNew ? await supabase.from("departments").insert(payload) : await supabase.from("departments").update(payload).eq("id", d!.id);
     setBusy(false);
     if (error) { toast.push(error.message.includes("duplicate") ? "A department with this slug already exists" : error.message, "danger"); return; }
+    // The new department belongs to the company being worked in (org_id defaults to current_org(), 0094).
     toast.push(isNew ? "Department created" : "Department updated", "success");
     onClose();
     router.refresh();

@@ -47,6 +47,9 @@ export async function proxy(request: NextRequest) {
     if (pathname === "/api/ai/status" || pathname.startsWith("/api/hooks/") || pathname.startsWith("/api/calendar/")) return response;
     // Guest join: the route itself requires a valid guest token and returns 401 for member joins.
     if (pathname === "/api/live/token") return response;
+    // Saved accounts on this browser: the sign-in page offers "Continue as …" after a sign-out.
+    // The route reads only its own encrypted httpOnly cookie and grants nothing (accountVault.ts).
+    if (pathname === "/api/accounts") return response;
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
   }
   if (!user && !isPublic) {

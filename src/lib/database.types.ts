@@ -4818,7 +4818,7 @@ export type Database = {
           id?: string
           name: string
           on_duty_user_id?: string | null
-          org_id: string
+          org_id?: string
           position?: number
           services_intro?: string | null
           settings?: Json
