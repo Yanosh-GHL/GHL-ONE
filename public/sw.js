@@ -6,7 +6,7 @@
  * remains the source of truth — anything that fails here must fail silently.
  *
  * Payload contract (see src/lib/push/server.ts):
- *   { title, body, link, tag, kind, priority, icon, badge, call, inviteId, roomId, notificationId, orgId }
+ *   { title, body, link, tag, kind, priority, icon, badge, call, inviteId, roomId, checkout, notificationId, orgId }
  */
 
 const DEFAULT_ICON = "/icon-192.png";
@@ -93,6 +93,7 @@ self.addEventListener("push", (event) => {
   const p = readPayload(event);
   const title = p.title || "GHL ONE";
   const isCall = !!p.call;
+  const isCheckout = !!p.checkout;
   // `priority` (0075) is the sender's own word: urgent and critical stay on screen until seen.
   const urgent = p.priority === "urgent" || p.priority === "critical";
   const loud = isCall || urgent || LOUD_KINDS.indexOf(p.kind) !== -1;
@@ -102,7 +103,8 @@ self.addEventListener("push", (event) => {
     icon: p.icon || DEFAULT_ICON,
     badge: p.badge || DEFAULT_BADGE,
     // One tag per logical thing, so a re-ring or a repeated reminder replaces rather than stacks.
-    tag: p.tag || (p.notificationId ? "notif:" + p.notificationId : "ghl-one"),
+    // Check-out reminders share one tag, so each follow-up replaces the last on the phone too.
+    tag: isCheckout ? "checkout-reminder" : p.tag || (p.notificationId ? "notif:" + p.notificationId : "ghl-one"),
     renotify: loud,
     requireInteraction: isCall || urgent,
     silent: false,
@@ -117,8 +119,14 @@ self.addEventListener("push", (event) => {
       roomId: p.roomId || null,
       notificationId: p.notificationId || null,
       orgId: p.orgId || null,
+      checkout: isCheckout,
     },
-    actions: isCall
+    actions: isCheckout
+      ? [
+          { action: "clock_out", title: "Clock out now" },
+          { action: "still_working", title: "Still working (1 h)" },
+        ]
+      : isCall
       ? [
           { action: "accept", title: "Accept" },
           { action: "decline", title: "Decline" },
@@ -183,9 +191,51 @@ async function declineInvite(inviteId) {
   }
 }
 
+/**
+ * Clock out / Still working straight from a check-out reminder (0093), without opening the app.
+ * The answer is shown as a fresh notification, so the person knows it was recorded — and if it was
+ * not, they are told to open the app rather than left believing it worked.
+ */
+async function checkoutAction(action) {
+  let ok = false;
+  let text = "";
+  try {
+    const res = await fetch("/api/attendance/quick", {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(action === "clock_out" ? { action: "clock_out" } : { action: "still_working", minutes: 60 }),
+    });
+    const j = await res.json().catch(() => ({}));
+    ok = res.ok && j && j.ok;
+    text = (j && j.error) || "";
+  } catch {
+    ok = false;
+  }
+  const time = new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
+  const title = ok
+    ? action === "clock_out" ? "Clocked out at " + time : "Got it — we will check again in an hour"
+    : action === "clock_out" ? "Clock-out was not recorded" : "That was not recorded";
+  const body = ok
+    ? action === "clock_out" ? "Your day is recorded." : "Your day stays open. Clock out when you finish."
+    : (text ? text + " — " : "") + "Open GHL ONE to try again.";
+  await self.registration.showNotification(title, {
+    body,
+    icon: DEFAULT_ICON,
+    badge: DEFAULT_BADGE,
+    tag: "checkout-reminder",
+    data: { link: "/attendance" },
+  });
+}
+
 self.addEventListener("notificationclick", (event) => {
   const data = (event.notification && event.notification.data) || {};
   event.notification.close();
+
+  if (data.checkout && (event.action === "clock_out" || event.action === "still_working")) {
+    event.waitUntil(checkoutAction(event.action));
+    return;
+  }
 
   if (event.action === "decline") {
     event.waitUntil(declineInvite(data.inviteId));

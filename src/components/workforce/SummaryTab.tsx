@@ -55,11 +55,11 @@ export function SummaryTab({ today }: { today: string }) {
     // Exports are logged (visible to the exporter in their own access log and mirrored to security events).
     await createClient().rpc("log_access_event", { p_kind: "export", p_type: "attendance_summary", p_path: "/workforce", p_details: { from, to, department: dept || null } });
     const csv = toCsv([
-      ["Day", "Present", "Late", "Remote", "Leave", "Absent", "Avg hours"],
-      ...data.days.map((d) => [d.day, d.present, d.late, d.remote, d.leave, d.absent, d.avg_minutes ? fmtHours(d.avg_minutes) : ""]),
+      ["Day", "Present", "Late", "Remote", "Leave", "Absent", "Avg hours", "Overtime hours"],
+      ...data.days.map((d) => [d.day, d.present, d.late, d.remote, d.leave, d.absent, d.avg_minutes ? fmtHours(d.avg_minutes) : "", d.overtime_minutes ? fmtHours(d.overtime_minutes) : ""]),
       [],
-      ["Department", "Headcount", "Present days", "Late", "Avg hours", "Exceptions"],
-      ...data.departments.map((d) => [d.name, d.headcount, d.present_days, d.late, d.avg_minutes ? fmtHours(d.avg_minutes) : "", d.exceptions]),
+      ["Department", "Headcount", "Present days", "Late", "Avg hours", "Overtime hours", "Exceptions"],
+      ...data.departments.map((d) => [d.name, d.headcount, d.present_days, d.late, d.avg_minutes ? fmtHours(d.avg_minutes) : "", d.overtime_minutes ? fmtHours(d.overtime_minutes) : "", d.exceptions]),
     ]);
     downloadText(`attendance-summary-${from}-to-${to}.csv`, csv);
     setExporting(false);
@@ -132,7 +132,7 @@ export function SummaryTab({ today }: { today: string }) {
           <div className="px-[var(--s4)] pb-[var(--s4)] text-xs text-muted">No departments in scope.</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[560px]">
+            <table className="w-full text-sm min-w-[640px]">
               <thead className="text-[11px] text-muted uppercase tracking-wide">
                 <tr className="border-t border-b">
                   <th className="text-left font-medium px-[var(--s4)] py-1.5">Department</th>
@@ -140,6 +140,7 @@ export function SummaryTab({ today }: { today: string }) {
                   <th className="text-right font-medium px-2 py-1.5 num">Present days</th>
                   <th className="text-right font-medium px-2 py-1.5 num">Late</th>
                   <th className="text-right font-medium px-2 py-1.5 num">Avg hours</th>
+                  <th className="text-right font-medium px-2 py-1.5 num">Overtime</th>
                   <th className="text-right font-medium px-2 py-1.5 num">Exceptions</th>
                 </tr>
               </thead>
@@ -151,6 +152,7 @@ export function SummaryTab({ today }: { today: string }) {
                     <td className="px-2 py-1.5 num text-right">{d.present_days}</td>
                     <td className={cn("px-2 py-1.5 num text-right", d.late && "text-warn")}>{d.late}</td>
                     <td className="px-2 py-1.5 num text-right">{d.avg_minutes ? fmtHours(d.avg_minutes) : "—"}</td>
+                    <td className="px-2 py-1.5 num text-right">{d.overtime_minutes ? fmtMinutes(d.overtime_minutes) : "—"}</td>
                     <td className="px-2 py-1.5 num text-right"><Link href={`/workforce?tab=exceptions`} className={cn("hover:underline", d.exceptions && "text-warn")}>{d.exceptions}</Link></td>
                   </tr>
                 ))}

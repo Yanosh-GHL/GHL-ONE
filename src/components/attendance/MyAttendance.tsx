@@ -12,7 +12,7 @@ import { ClockCard } from "./ClockWidget";
 import { MyExceptions } from "./MyExceptions";
 import { onAttendanceChange } from "./attendanceLive";
 import { useMyShift } from "./useWorkingDays";
-import { ATT_STATUS_COLOR, ATT_STATUS_LABEL, ATT_STATUS_TONE, MODE_LABEL, absenceText, addDays, dayLabel, fmtHours, fmtMinutes, isoWeekday, istDay, istTime, monthBounds, type AttendanceDay } from "./attendanceUtils";
+import { ATT_STATUS_COLOR, ATT_STATUS_LABEL, ATT_STATUS_TONE, MODE_LABEL, absenceText, addDays, CHECKOUT_EVIDENCE_TEXT, dayLabel, fmtHours, fmtMinutes, isoWeekday, istDay, istTime, monthBounds, type AttendanceDay } from "./attendanceUtils";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -146,6 +146,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
   const worked = (days || []).filter((d) => !["leave", "absent"].includes(d.status));
   const late = (days || []).filter((d) => d.late).length;
   const totalMin = worked.reduce((a, d) => a + (d.minutes_worked || 0), 0);
+  const overtimeMin = (days || []).reduce((a, d) => a + (d.overtime_minutes || 0), 0);
   const missing = (days || []).filter((d) => d.missing_checkout && d.day !== today).length;
   const monthDays = Array.from({ length: bounds.days }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
   const shown = monthDays.map((day) => statusOf(day, byDay.get(day))?.status);
@@ -200,7 +201,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
               seventh card spanning the row. */}
           <div className="grid grid-cols-2 sm:grid-cols-12 gap-[var(--s2)] sm:[&>*:nth-child(-n+4)]:col-span-3 sm:[&>*:nth-child(n+5)]:col-span-4 max-sm:[&>*:last-child]:col-span-2">
             <Stat label="Days worked" value={days ? worked.length : "…"} sub={monthLabel} />
-            <Stat label="Hours" value={days ? fmtHours(totalMin) : "…"} sub={worked.length ? `avg ${fmtHours(totalMin / worked.length)}h / day` : "—"} />
+            <Stat label="Hours" value={days ? fmtHours(totalMin) : "…"} sub={worked.length ? `avg ${fmtHours(totalMin / worked.length)}h / day${overtimeMin ? ` · ${fmtMinutes(overtimeMin)} overtime` : ""}` : "—"} />
             <Stat label="Late arrivals" value={days ? late : "…"} tone={late ? "text-warn" : undefined} sub="after grace period" />
             <Stat label="Average in-time" value={days ? avgTime(worked) : "…"} sub={missing ? `${missing} missing checkout${missing === 1 ? "" : "s"}` : "IST"} tone={missing ? "text-warn" : undefined} />
             <Stat label="On leave" value={days ? leaveDays : "…"} sub={`day${leaveDays === 1 ? "" : "s"} this month`} />
@@ -284,7 +285,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                     <div className="w-[88px] shrink-0"><div className="text-sm num">{dayLabel(d.day, { day: "numeric", month: "short" })}</div><div className="text-[11px] text-muted">{dayLabel(d.day, { weekday: "long" })}</div></div>
                     <Pill tone={ATT_STATUS_TONE[d.status] || "tone-neutral"} title={d.absence_reason ? absenceText(d.absence_reason, d.absence_note) : undefined}>{ATT_STATUS_LABEL[d.status] || d.status}{d.absence_reason ? ` · ${absenceText(d.absence_reason, null)}` : ""}</Pill>
                     <span className="text-xs num text-muted hidden sm:inline">{istTime(d.first_in)} → {d.last_out ? istTime(d.last_out) : d.day === today ? "…" : "—"}</span>
-                    <span className="text-xs num ml-auto">{fmtMinutes(d.minutes_worked)}</span>
+                    <span className="text-xs num ml-auto">{fmtMinutes(d.minutes_worked)}{d.overtime_minutes ? <span className="text-info"> +{fmtMinutes(d.overtime_minutes)}</span> : null}</span>
                     {d.mode && <Pill tone="tone-neutral" className="hidden sm:inline-flex">{MODE_LABEL[d.mode] || d.mode}</Pill>}
                     {d.missing_checkout && d.day !== today && <AlertTriangle size={13} className="text-warn" />}
                     {d.corrected_by && <ShieldCheck size={13} className="text-info" />}
@@ -341,8 +342,9 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                       <dt className="text-muted">Last out</dt><dd className="num">{sel.last_out ? istTime(sel.last_out) : sel.day === today ? "Still in" : "Missing"}</dd>
                       <dt className="text-muted">Worked</dt><dd className="num">{fmtMinutes(sel.minutes_worked)}</dd>
                       <dt className="text-muted">Breaks</dt><dd className="num">{fmtMinutes(sel.minutes_break)}</dd>
+                      {sel.overtime_minutes > 0 && <><dt className="text-muted">Overtime</dt><dd className="num">{fmtMinutes(sel.overtime_minutes)}</dd></>}
                     </dl>
-                    {sel.missing_checkout && sel.day !== today && <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-warn"><AlertTriangle size={13} className="shrink-0 mt-0.5" /> No clock-out was recorded. Hours are counted up to the last event only — request a correction if this is wrong.</div>}
+                    {sel.missing_checkout && sel.day !== today && <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-warn"><AlertTriangle size={13} className="shrink-0 mt-0.5" /> {sel.checkout_evidence ? `No clock-out was recorded, so the day was closed automatically at ${istTime(sel.last_out)} — ${CHECKOUT_EVIDENCE_TEXT[sel.checkout_evidence] || "an estimate"}.` : "No clock-out was recorded. Hours are counted up to the last event only."} Request a correction if this is wrong.</div>}
                     {sel.status === "absent" && sel.absence_reported_at && (
                       <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-danger"><UserX size={13} className="shrink-0 mt-0.5" /><span>You reported this day absent at {istTime(sel.absence_reported_at)} · {absenceText(sel.absence_reason, sel.absence_note)}. It did not use your leave balance.</span></div>
                     )}

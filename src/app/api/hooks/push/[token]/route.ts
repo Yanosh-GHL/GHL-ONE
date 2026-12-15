@@ -121,6 +121,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
       call: !!call,
       roomId: call?.roomId ?? null,
       inviteId: call?.inviteId ?? null,
+      // 0093: a check-out reminder carries Clock out / Still working buttons.
+      checkout: row.entity_type === "checkout_reminder",
     };
   } else if (body.user_id && body.title) {
     if (!/^[0-9a-f-]{36}$/i.test(body.user_id)) return NextResponse.json({ ok: false, error: "bad user_id" });

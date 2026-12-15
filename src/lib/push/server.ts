@@ -27,6 +27,8 @@ export type PushPayload = {
   call?: boolean;
   inviteId?: string | null;
   roomId?: string | null;
+  /** Check-out reminder (0093): Clock out / Still working actions in the worker. */
+  checkout?: boolean;
   notificationId?: string | null;
   orgId?: string | null;
 };

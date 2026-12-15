@@ -190,3 +190,10 @@ export function downloadText(filename: string, text: string, type = "text/csv;ch
 }
 
 export const SHARE_LOCATION_KEY = "ghl.clock.shareLocation";
+
+/** What an automatically recorded check-out time is based on (attendance_days.checkout_evidence, 0093). */
+export const CHECKOUT_EVIDENCE_TEXT: Record<string, string> = {
+  still_working: "based on when you confirmed you were still working",
+  last_activity: "your last activity in the app",
+  shift_end: "set to your shift end, as you did not confirm you were still working",
+};

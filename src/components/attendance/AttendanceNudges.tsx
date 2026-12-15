@@ -9,12 +9,16 @@ import { useSession } from "@/components/providers/SessionProvider";
 import { cn } from "@/lib/utils";
 import { ClockFailure, useClockController } from "./ClockWidget";
 import { dayLabel, istDay, istTime } from "./attendanceUtils";
+import { onAttendanceChange } from "./attendanceLive";
+import { PushOptInPrompt } from "@/components/notifications/PushOptIn";
 
 /**
  * Two attendance prompts that exist because a forgotten clock-out is otherwise only discovered the
  * next day, from a notification saying the day was closed at a guessed time:
  *  - StillClockedIn: after your shift has ended, while you are still clocked in, every page says so
- *    and offers Clock out (or "Still working", which waits an hour).
+ *    and offers Clock out, or "Still working" for 1 h / 2 h / until you clock out. That answer is
+ *    recorded (confirm_still_working, 0093): reminders on every device pause until then, and if the
+ *    day is later closed automatically the time is based on it.
  *  - AutoClosedFollowUp: when the nightly job closed one of your days, ask once what time you
  *    actually left and send it to HR as an ordinary correction request. Nothing is changed until
  *    HR applies it (correct_checkout_time, audited).
@@ -29,7 +33,6 @@ export function AttendanceNudges({ className }: { className?: string }) {
 }
 
 /* --------------------------------------------------------------- shift end */
-const SNOOZE_KEY = "ghl.clockout.snooze";
 const istHM = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false });
 const toMin = (hm: string) => { const [h, m] = hm.split(":").map(Number); return h * 60 + (m || 0); };
 
@@ -48,39 +51,91 @@ function useShift() {
   return shift;
 }
 
+/** The open day's "working until" (0093), kept in step with the database and the other devices. */
+function useWorkingUntil() {
+  const { profile } = useSession();
+  const [state, setState] = React.useState<{ until: number | null; round: number }>({ until: null, round: 0 });
+  const round = state.round;
+  React.useEffect(() => onAttendanceChange(profile.id, () => setState((s) => ({ ...s, round: s.round + 1 }))), [profile.id]);
+  React.useEffect(() => {
+    let alive = true;
+    createClient().from("attendance_days").select("working_until").eq("user_id", profile.id).not("first_in", "is", null).is("last_out", null)
+      .order("day", { ascending: false }).limit(1).maybeSingle()
+      .then(({ data }) => { if (alive) setState((s) => ({ ...s, until: data?.working_until ? new Date(data.working_until).getTime() : null })); });
+    return () => { alive = false; };
+  }, [profile.id, round]);
+  const set = React.useCallback((until: number | null) => setState((s) => ({ ...s, until })), []);
+  return [state.until, set] as const;
+}
+
+const STILL_WORKING_CHOICES: { label: string; minutes: number | null }[] = [
+  { label: "1 h", minutes: 60 },
+  { label: "2 h", minutes: 120 },
+  { label: "Until I clock out", minutes: null },
+];
+
 function StillClockedIn({ className }: { className?: string }) {
   const c = useClockController();
   const shift = useShift();
   const s = c.snapshot;
-  const [snoozedUntil, setSnoozedUntil] = React.useState<number>(() => {
-    try { return Number(window.localStorage.getItem(SNOOZE_KEY) || 0); } catch { return 0; }
-  });
+  const [workingUntil, setWorkingUntil] = useWorkingUntil();
+  const [saving, setSaving] = React.useState<number | null | "none">("none");
+  const [error, setError] = React.useState<string | null>(null);
+  const [note, setNote] = React.useState<string | null>(null);
   if (!s || !shift || (s.phase !== "in" && s.phase !== "break")) return null;
   // Overnight shifts (end at or before start) are left alone: "after the end" is the next morning.
   if (toMin(shift.end) <= toMin(shift.start)) return null;
   const nowMin = toMin(istHM.format(new Date(c.now)));
   if (nowMin < toMin(shift.end)) return null;
-  if (c.now < snoozedUntil && !c.failure) return null;
   // Only for a session that started today — yesterday's open day is the nightly job's business.
   if (!s.firstIn || istDay(s.firstIn) !== istDay(new Date(c.now))) return null;
-
-  function snooze() {
-    const until = Date.now() + 60 * 60 * 1000;
-    try { window.localStorage.setItem(SNOOZE_KEY, String(until)); } catch { /* private mode */ }
-    setSnoozedUntil(until);
+  // They said they are still working: say nothing until that time, on every device.
+  if (workingUntil && c.now < workingUntil && !c.failure) {
+    if (!note) return null;
+    return (
+      <div className={cn("card px-[var(--s3)] py-2 text-sm flex items-center gap-2", className)} role="status">
+        <Clock size={14} className="text-muted shrink-0" /> <span className="flex-1">{note}</span>
+        <button type="button" onClick={() => setNote(null)} className="text-muted hover:text-[var(--fg)]" aria-label="Dismiss"><X size={14} /></button>
+      </div>
+    );
   }
-  const saving = c.busy && c.pending === "clock_out";
+
+  async function stillWorking(minutes: number | null) {
+    setSaving(minutes);
+    setError(null);
+    try {
+      const { data, error: err } = await createClient().rpc("confirm_still_working", { p_minutes: minutes });
+      if (err) { setError(err.message); return; }
+      const j = (data || {}) as { working_until?: string; close_at?: string };
+      const until = j.working_until ? new Date(j.working_until).getTime() : Date.now() + 60 * 60 * 1000;
+      setWorkingUntil(until);
+      setNote(minutes === null
+        ? `Noted — no more reminders today. If you forget to clock out, your day closes at ${j.close_at ? istTime(j.close_at) : "the automatic time"}.`
+        : `Noted — we will check again at ${istTime(new Date(until).toISOString())}. Clock out when you finish.`);
+    } finally {
+      setSaving("none");
+    }
+  }
+  const clockingOut = c.busy && c.pending === "clock_out";
+  const busy = c.busy || saving !== "none";
   return (
     <div className={cn("card px-[var(--s3)] py-2.5 border-[var(--warn)]", className)} role="status">
       <div className="flex items-center gap-2 flex-wrap text-sm">
         <Clock size={15} className="text-[var(--warn)] shrink-0" />
         <span className="flex-1 min-w-[12rem]">You are still clocked in — your shift ended at <span className="num">{shift.end}</span>. Clock out before you leave so your day is recorded correctly.</span>
-        <Button size="sm" variant="danger" onClick={() => c.act("clock_out")} disabled={c.busy} aria-busy={saving}>
-          {saving ? <><Loader2 size={14} className="animate-spin" /> Saving…</> : <><LogOut size={14} /> Clock out</>}
+        <Button size="sm" variant="danger" onClick={() => c.act("clock_out")} disabled={busy} aria-busy={clockingOut}>
+          {clockingOut ? <><Loader2 size={14} className="animate-spin" /> Saving…</> : <><LogOut size={14} /> Clock out</>}
         </Button>
-        <Button size="sm" variant="ghost" onClick={snooze} disabled={c.busy}>Still working</Button>
+        <span className="flex items-center gap-1 flex-wrap">
+          <span className="text-xs text-muted">Still working:</span>
+          {STILL_WORKING_CHOICES.map((o) => (
+            <Button key={o.label} size="sm" variant="ghost" onClick={() => stillWorking(o.minutes)} disabled={busy} loading={saving === o.minutes}>{o.label}</Button>
+          ))}
+        </span>
       </div>
+      {error && <div role="alert" className="text-xs text-danger mt-1.5">{error}</div>}
       <ClockFailure failure={c.failure} busy={c.busy} onRetry={c.retry} onDismiss={c.dismiss} className="mt-2" />
+      <PushOptInPrompt className="mt-2 mb-0" />
     </div>
   );
 }

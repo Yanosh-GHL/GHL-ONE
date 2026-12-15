@@ -1852,6 +1852,13 @@ export type Database = {
           absence_note: string | null
           absence_reason: string | null
           absence_reported_at: string | null
+          checkout_evidence: string | null
+          final_notice_at: string | null
+          last_reminder_at: string | null
+          overtime_minutes: number
+          reminders_sent: number
+          still_working_at: string | null
+          working_until: string | null
           corrected_by: string | null
           correction_note: string | null
           day: string
@@ -1870,6 +1877,13 @@ export type Database = {
           absence_note?: string | null
           absence_reason?: string | null
           absence_reported_at?: string | null
+          checkout_evidence?: string | null
+          final_notice_at?: string | null
+          last_reminder_at?: string | null
+          overtime_minutes?: number
+          reminders_sent?: number
+          still_working_at?: string | null
+          working_until?: string | null
           corrected_by?: string | null
           correction_note?: string | null
           day: string
@@ -1888,6 +1902,13 @@ export type Database = {
           absence_note?: string | null
           absence_reason?: string | null
           absence_reported_at?: string | null
+          checkout_evidence?: string | null
+          final_notice_at?: string | null
+          last_reminder_at?: string | null
+          overtime_minutes?: number
+          reminders_sent?: number
+          still_working_at?: string | null
+          working_until?: string | null
           corrected_by?: string | null
           correction_note?: string | null
           day?: string
@@ -14319,6 +14340,10 @@ export type Database = {
       claim_conversation: { Args: { p_id: string }; Returns: undefined }
       claim_help_request: { Args: { p_id: string }; Returns: undefined }
       clear_expired_dnd: { Args: never; Returns: number }
+      confirm_still_working: {
+        Args: { p_minutes?: number | null }
+        Returns: Json
+      }
       clock: {
         Args: {
           p_break_type?: string
@@ -14904,6 +14929,13 @@ export type Database = {
           absence_note: string | null
           absence_reason: string | null
           absence_reported_at: string | null
+          checkout_evidence: string | null
+          final_notice_at: string | null
+          last_reminder_at: string | null
+          overtime_minutes: number
+          reminders_sent: number
+          still_working_at: string | null
+          working_until: string | null
           corrected_by: string | null
           correction_note: string | null
           day: string
