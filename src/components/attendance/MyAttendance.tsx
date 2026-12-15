@@ -11,8 +11,8 @@ import { WhatIsRecorded } from "@/components/people/PrivacyCenter";
 import { ClockCard } from "./ClockWidget";
 import { MyExceptions } from "./MyExceptions";
 import { onAttendanceChange } from "./attendanceLive";
-import { useWorkingDays } from "./useWorkingDays";
-import { ATT_STATUS_COLOR, ATT_STATUS_LABEL, ATT_STATUS_TONE, MODE_LABEL, absenceText, dayLabel, fmtHours, fmtMinutes, isoWeekday, istDay, istTime, monthBounds, type AttendanceDay } from "./attendanceUtils";
+import { useMyShift } from "./useWorkingDays";
+import { ATT_STATUS_COLOR, ATT_STATUS_LABEL, ATT_STATUS_TONE, MODE_LABEL, absenceText, addDays, dayLabel, fmtHours, fmtMinutes, isoWeekday, istDay, istTime, monthBounds, type AttendanceDay } from "./attendanceUtils";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -42,10 +42,21 @@ function avgTime(days: AttendanceDay[]) {
 export function MyAttendance({ initialDays, initialMonth }: { initialDays: AttendanceDay[]; initialMonth: string }) {
   const toast = useToast();
   const { profile } = useSession();
-  const workDays = useWorkingDays();
+  const myShift = useMyShift();
+  const workDays = myShift?.days ?? null;
   /** A day off by the person's own shift — not "Saturday or Sunday". Until the shift loads, nothing is shaded. */
   const isDayOff = (day: string) => !!workDays && !workDays.includes(isoWeekday(day));
   const today = istDay();
+  /* The wall clock in IST, ticking each minute — read after mount only (never during render on the
+     server), so today can turn Absent the moment the shift ends and the date rolls over at midnight
+     without a refresh. */
+  const [nowHm, setNowHm] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    const tick = () => setNowHm(istTime(new Date()));
+    const first = setTimeout(tick, 0);
+    const t = setInterval(tick, 60_000);
+    return () => { clearTimeout(first); clearInterval(t); };
+  }, []);
   const [month, setMonth] = React.useState(initialMonth); // YYYY-MM
   const [selected, setSelected] = React.useState<string | null>(null);
 
@@ -91,13 +102,55 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
     return () => { alive = false; };
   }, [selected, version]);
 
+  /*
+    Days with no attendance row. The database decides which of them are absences —
+    attendance_exceptions(): a working day of the person's own shift, before today, no clock-in, no
+    approved leave, after their account existed — so the calendar shows that answer instead of a rule of
+    its own, and every company's shifts apply. Approved leave is not stored as an attendance row either,
+    so it is read from the person's own leaves. Nothing is written: this is a view.
+  */
+  const [inferred, setInferred] = React.useState<{ key: string; absent: string[]; leave: Record<string, string> } | null>(null);
+  React.useEffect(() => {
+    let alive = true;
+    const supabase = createClient();
+    const upTo = addDays(today, -1) < bounds.to ? addDays(today, -1) : bounds.to;
+    Promise.all([
+      upTo >= bounds.from ? supabase.rpc("my_attendance_exceptions", { p_from: bounds.from, p_to: upTo }) : Promise.resolve({ data: [] as DayException[] }),
+      supabase.from("leaves").select("starts_on,ends_on,kind").eq("user_id", profile.id).eq("status", "approved").lte("starts_on", bounds.to).gte("ends_on", bounds.from),
+    ]).then(([ex, lv]) => {
+      if (!alive) return;
+      const absent = ((ex.data || []) as DayException[]).filter((r) => r.kind === "absent" && !r.detail.startsWith("Reported absent")).map((r) => r.day);
+      const leave: Record<string, string> = {};
+      for (const l of lv.data || []) for (let d = l.starts_on < bounds.from ? bounds.from : l.starts_on; d <= l.ends_on && d <= bounds.to; d = addDays(d, 1)) leave[d] = l.kind;
+      setInferred({ key: `${month}|${today}|${version}`, absent, leave });
+    }).catch(() => { /* the calendar still shows every recorded day */ });
+    return () => { alive = false; };
+  }, [month, bounds.from, bounds.to, today, version, profile.id]);
+  // Keep the last answer on screen while a newer one loads, but never another month's.
+  const inf = inferred && inferred.key.startsWith(`${month}|`) ? inferred : null;
+  const absentSet = React.useMemo(() => new Set(inf?.absent || []), [inf]);
+  const joinedDay = profile.created_at ? istDay(profile.created_at) : null;
+
+  /** The status a day shows: the recorded one if there is a row; otherwise approved leave, an absence. */
+  const statusOf = (day: string, row: AttendanceDay | undefined): { status: string; inferred: boolean } | null => {
+    if (row) return { status: row.status, inferred: false };
+    if (!workDays || !workDays.includes(isoWeekday(day))) return null;          // day off: never absent
+    if (inf?.leave[day]) return { status: "leave", inferred: true };
+    if (day < today && absentSet.has(day)) return { status: "absent", inferred: true };
+    // Today becomes an absence once the person's shift has ended with no clock-in.
+    if (day === today && myShift && nowHm && nowHm >= myShift.end && inf && (!joinedDay || joinedDay < today)) return { status: "absent", inferred: true };
+    return null;
+  };
+
   const byDay = React.useMemo(() => new Map((days || []).map((d) => [d.day, d])), [days]);
   const worked = (days || []).filter((d) => !["leave", "absent"].includes(d.status));
   const late = (days || []).filter((d) => d.late).length;
   const totalMin = worked.reduce((a, d) => a + (d.minutes_worked || 0), 0);
   const missing = (days || []).filter((d) => d.missing_checkout && d.day !== today).length;
-  const leaveDays = (days || []).filter((d) => d.status === "leave").length;
-  const absentDays = (days || []).filter((d) => d.status === "absent").length;
+  const monthDays = Array.from({ length: bounds.days }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
+  const shown = monthDays.map((day) => statusOf(day, byDay.get(day))?.status);
+  const leaveDays = shown.filter((st) => st === "leave").length;
+  const absentDays = shown.filter((st) => st === "absent").length;
   const awayDays = (days || []).filter((d) => ["remote", "wfh", "field", "travel"].includes(d.status) || ["remote", "field", "client_visit", "travel"].includes(d.mode || "")).length;
 
   function shift(n: number) {
@@ -178,17 +231,19 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                     const d = byDay.get(day);
                     const weekend = isDayOff(day);
                     const future = day > today;
-                    const color = d ? ATT_STATUS_COLOR[d.status] || "var(--line-strong)" : undefined;
-                    const Icon = d ? ATT_STATUS_ICON[d.status] : undefined;
+                    const st = statusOf(day, d);
+                    const color = st ? ATT_STATUS_COLOR[st.status] || "var(--line-strong)" : undefined;
+                    const Icon = st ? ATT_STATUS_ICON[st.status] : undefined;
+                    const inferredTitle = !d && st ? (st.status === "leave" ? `${dayLabel(day)} · On leave (approved)` : `${dayLabel(day)} · Absent — no clock-in on a working day`) : null;
                     return (
                       <button
                         key={day}
                         type="button"
                         onClick={() => setSelected(day === selected ? null : day)}
                         className={cn("relative aspect-square min-h-[34px] rounded-[var(--radius-sm)] border text-xs num flex items-center justify-center transition-transform hover:scale-[1.04]", day === today && "ring-2 ring-[var(--brand-2)]", selected === day && "border-[var(--fg)]", future && "opacity-40", weekend && !d && "sunken text-muted")}
-                        style={color ? { background: `color-mix(in oklab, ${color} ${d?.status === "absent" ? 22 : 30}%, var(--bg-elev))`, borderColor: color } : undefined}
-                        title={d ? `${dayLabel(day)} · ${ATT_STATUS_LABEL[d.status] || d.status}${d.absence_reason ? ` (${absenceText(d.absence_reason, d.absence_note)})` : ""}${d.late && d.status !== "late" ? " · late" : ""} · ${fmtMinutes(d.minutes_worked)}` : dayLabel(day)}
-                        aria-label={d ? `${dayLabel(day)}, ${ATT_STATUS_LABEL[d.status] || d.status}${d.late && d.status !== "late" ? ", late" : ""}` : dayLabel(day)}
+                        style={color ? { background: `color-mix(in oklab, ${color} ${st?.status === "absent" ? 22 : 30}%, var(--bg-elev))`, borderColor: color } : undefined}
+                        title={inferredTitle ? inferredTitle : d ? `${dayLabel(day)} · ${ATT_STATUS_LABEL[d.status] || d.status}${d.absence_reason ? ` (${absenceText(d.absence_reason, d.absence_note)})` : ""}${d.late && d.status !== "late" ? " · late" : ""} · ${fmtMinutes(d.minutes_worked)}` : dayLabel(day)}
+                        aria-label={d ? `${dayLabel(day)}, ${ATT_STATUS_LABEL[d.status] || d.status}${d.late && d.status !== "late" ? ", late" : ""}` : st ? `${dayLabel(day)}, ${ATT_STATUS_LABEL[st.status]}` : dayLabel(day)}
                       >
                         {Number(day.slice(-2))}
                         {Icon && <Icon size={9} strokeWidth={2.5} className="absolute bottom-0.5 left-0.5" style={{ color }} aria-hidden />}
@@ -255,7 +310,22 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                 {!selected ? (
                   <div className="text-muted text-xs">Each day shows exactly what was recorded: first in, last out, break time and the resulting status. Corrections made by a manager are marked and carry a note.</div>
                 ) : !sel ? (
-                  <div className="text-muted">{selected > today ? "In the future." : isDayOff(selected) ? "Day off — not one of your working days." : "No clock-in recorded. If you worked that day, request a correction from the Corrections tab."}</div>
+                  (() => {
+                    const st = statusOf(selected, undefined);
+                    if (st?.status === "absent") return (
+                      <div className="space-y-2">
+                        <Pill tone={ATT_STATUS_TONE.absent} size="lg">{ATT_STATUS_LABEL.absent}</Pill>
+                        <div className="text-muted">No clock-in was recorded on this working day{selected === today && myShift ? `, and your shift ended at ${myShift.end}` : ""}. If you worked, request a correction from the Corrections tab.</div>
+                      </div>
+                    );
+                    if (st?.status === "leave") return (
+                      <div className="space-y-2">
+                        <Pill tone={ATT_STATUS_TONE.leave} size="lg">{ATT_STATUS_LABEL.leave}</Pill>
+                        <div className="text-muted">Approved leave{inf?.leave[selected] ? ` · ${inf.leave[selected].replace(/_/g, " ")}` : ""}.</div>
+                      </div>
+                    );
+                    return <div className="text-muted">{selected > today ? "In the future." : isDayOff(selected) ? "Day off — not one of your working days." : selected === today ? `Not clocked in yet${myShift ? ` — this day counts as absent if there is no clock-in by ${myShift.end}` : ""}.` : "No clock-in recorded. If you worked that day, request a correction from the Corrections tab."}</div>;
+                  })()
                 ) : (
                   <div className="space-y-2">
                     {/* One status, stated once, with the reason in brackets. "Late" used to appear twice —
