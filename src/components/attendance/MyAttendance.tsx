@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Clock, Contrast, GraduationCap, House, MapPin, Plane, ShieldCheck, TreePalm, X, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Clock, Contrast, GraduationCap, House, MapPin, Plane, ShieldCheck, TreePalm, UserX, X, type LucideIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Card, CardHeader, EmptyState, Pill, Skeleton, Stat, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -11,7 +11,7 @@ import { WhatIsRecorded } from "@/components/people/PrivacyCenter";
 import { ClockCard } from "./ClockWidget";
 import { MyExceptions } from "./MyExceptions";
 import { onAttendanceChange } from "./attendanceLive";
-import { ATT_STATUS_COLOR, ATT_STATUS_LABEL, ATT_STATUS_TONE, MODE_LABEL, dayLabel, fmtHours, fmtMinutes, isoWeekday, istDay, istTime, monthBounds, type AttendanceDay } from "./attendanceUtils";
+import { ATT_STATUS_COLOR, ATT_STATUS_LABEL, ATT_STATUS_TONE, MODE_LABEL, absenceText, dayLabel, fmtHours, fmtMinutes, isoWeekday, istDay, istTime, monthBounds, type AttendanceDay } from "./attendanceUtils";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -183,7 +183,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                         onClick={() => setSelected(day === selected ? null : day)}
                         className={cn("relative aspect-square min-h-[34px] rounded-[var(--radius-sm)] border text-xs num flex items-center justify-center transition-transform hover:scale-[1.04]", day === today && "ring-2 ring-[var(--brand-2)]", selected === day && "border-[var(--fg)]", future && "opacity-40", weekend && !d && "sunken text-muted")}
                         style={color ? { background: `color-mix(in oklab, ${color} ${d?.status === "absent" ? 22 : 30}%, var(--bg-elev))`, borderColor: color } : undefined}
-                        title={d ? `${dayLabel(day)} · ${ATT_STATUS_LABEL[d.status] || d.status}${d.late && d.status !== "late" ? " · late" : ""} · ${fmtMinutes(d.minutes_worked)}` : dayLabel(day)}
+                        title={d ? `${dayLabel(day)} · ${ATT_STATUS_LABEL[d.status] || d.status}${d.absence_reason ? ` (${absenceText(d.absence_reason, d.absence_note)})` : ""}${d.late && d.status !== "late" ? " · late" : ""} · ${fmtMinutes(d.minutes_worked)}` : dayLabel(day)}
                         aria-label={d ? `${dayLabel(day)}, ${ATT_STATUS_LABEL[d.status] || d.status}${d.late && d.status !== "late" ? ", late" : ""}` : dayLabel(day)}
                       >
                         {Number(day.slice(-2))}
@@ -223,7 +223,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                 {list.map((d) => (
                   <button key={d.day} type="button" onClick={() => setSelected(d.day === selected ? null : d.day)} className={cn("w-full text-left flex items-center gap-3 px-[var(--s4)] py-2 row-hover", selected === d.day && "bg-[var(--neutral-bg)]")}>
                     <div className="w-[88px] shrink-0"><div className="text-sm num">{dayLabel(d.day, { day: "numeric", month: "short" })}</div><div className="text-[11px] text-muted">{dayLabel(d.day, { weekday: "long" })}</div></div>
-                    <Pill tone={ATT_STATUS_TONE[d.status] || "tone-neutral"}>{ATT_STATUS_LABEL[d.status] || d.status}</Pill>
+                    <Pill tone={ATT_STATUS_TONE[d.status] || "tone-neutral"} title={d.absence_reason ? absenceText(d.absence_reason, d.absence_note) : undefined}>{ATT_STATUS_LABEL[d.status] || d.status}{d.absence_reason ? ` · ${absenceText(d.absence_reason, null)}` : ""}</Pill>
                     <span className="text-xs num text-muted hidden sm:inline">{istTime(d.first_in)} → {d.last_out ? istTime(d.last_out) : d.day === today ? "…" : "—"}</span>
                     <span className="text-xs num ml-auto">{fmtMinutes(d.minutes_worked)}</span>
                     {d.mode && <Pill tone="tone-neutral" className="hidden sm:inline-flex">{MODE_LABEL[d.mode] || d.mode}</Pill>}
@@ -269,6 +269,9 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                       <dt className="text-muted">Breaks</dt><dd className="num">{fmtMinutes(sel.minutes_break)}</dd>
                     </dl>
                     {sel.missing_checkout && sel.day !== today && <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-warn"><AlertTriangle size={13} className="shrink-0 mt-0.5" /> No clock-out was recorded. Hours are counted up to the last event only — request a correction if this is wrong.</div>}
+                    {sel.status === "absent" && sel.absence_reported_at && (
+                      <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-danger"><UserX size={13} className="shrink-0 mt-0.5" /><span>You reported this day absent at {istTime(sel.absence_reported_at)} · {absenceText(sel.absence_reason, sel.absence_note)}. It did not use your leave balance.</span></div>
+                    )}
                     {sel.corrected_by && <div className="text-xs rounded-[var(--radius-sm)] p-2 tone-info"><ShieldCheck size={12} className="inline mr-1" /> Corrected by a manager{sel.correction_note ? `: ${sel.correction_note}` : "."}</div>}
                   </div>
                 )}

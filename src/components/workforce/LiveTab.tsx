@@ -10,7 +10,7 @@ import { Blink } from "@/components/providers/ActivityProvider";
 import { DeptStatusPill } from "@/components/admin/AdminBits";
 import { TeamBoard } from "@/components/attendance/TeamBoard";
 import { ago, cn } from "@/lib/utils";
-import { dayLabel, fmtMinutes, istTime, type BoardRow } from "@/components/attendance/attendanceUtils";
+import { absenceText, dayLabel, fmtMinutes, istTime, type BoardRow } from "@/components/attendance/attendanceUtils";
 import { asLive, type WorkforceLiveData } from "./lib";
 
 /** One person line: avatar + name (to profile) + department, with an activity light. */
@@ -103,6 +103,7 @@ export function LiveTab({ initial, board, today }: { initial: WorkforceLiveData 
         <Stat label="Late today" value={c.late} tone={c.late ? "text-warn" : undefined} sub="after grace period" />
         <Stat label="On leave" value={c.on_leave} sub="approved" />
         <Stat label="Not in" value={c.not_in} tone={c.not_in ? "text-danger" : undefined} sub="no check-in, no leave" />
+        <Stat label="Absent (reported)" value={c.absent ?? 0} tone={c.absent ? "text-danger" : undefined} sub="said they are not coming in" />
         <Stat label="Exceptions today" value={live.exceptions_today} tone={live.exceptions_today ? "text-warn" : undefined} sub="see the Exceptions tab" />
         <Stat label="Missing check-out" value={live.missing_checkout.length} tone={live.missing_checkout.length ? "text-warn" : undefined} sub="last 3 days" />
         <Stat label="Coverage gaps" value={live.coverage_alerts.length} tone={live.coverage_alerts.length ? "text-danger" : "text-success"} sub="departments under minimum" />
@@ -153,6 +154,15 @@ export function LiveTab({ initial, board, today }: { initial: WorkforceLiveData 
             <PersonRow key={n.user_id} id={n.user_id} name={n.name} departmentId={n.department_id}>
               {n.shift_start && <span className="text-[11px] text-muted num hidden sm:inline">shift {n.shift_start.slice(0, 5)}</span>}
               <span className={cn("text-xs num", n.minutes_late >= 60 ? "text-danger" : "text-warn")}>{fmtMinutes(n.minutes_late)} late</span>
+            </PersonRow>
+          ))}
+        </ListCard>
+
+        <ListCard title="Absent today (reported)" icon={<UserX size={15} className="text-muted" />} count={(live.absent_list || []).length} empty="Nobody has reported themselves absent today." subtitle="Marked by the person themselves, with their reason — record it as leave from Corrections if needed">
+          {(live.absent_list || []).map((a) => (
+            <PersonRow key={a.user_id} id={a.user_id} name={a.name} departmentId={a.department_id}>
+              <span className="text-xs text-danger truncate max-w-[180px]" title={absenceText(a.reason, a.note)}>{absenceText(a.reason, a.note)}</span>
+              <span className="text-[11px] text-muted num hidden sm:inline">{istTime(a.reported_at)}</span>
             </PersonRow>
           ))}
         </ListCard>

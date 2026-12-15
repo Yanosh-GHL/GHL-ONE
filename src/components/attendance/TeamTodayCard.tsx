@@ -8,7 +8,7 @@ import { Avatar, Card, CardHeader, Skeleton } from "@/components/ui";
 import { useSession } from "@/components/providers/SessionProvider";
 import { Blink } from "@/components/providers/ActivityProvider";
 import { cn } from "@/lib/utils";
-import { istDay, istTime, type BoardRow } from "./attendanceUtils";
+import { absenceText, istDay, istTime, type BoardRow } from "./attendanceUtils";
 
 /** "Team today" strip for the manager home: live counts + who is in, from `attendance_board(today)`. */
 export function TeamTodayCard({ departmentId, className }: { departmentId?: string | null; className?: string }) {
@@ -21,10 +21,14 @@ export function TeamTodayCard({ departmentId, className }: { departmentId?: stri
     const load = () => supabase.rpc("attendance_board", { p_day: istDay() }).then(({ data }) => alive && setRows((data || []) as BoardRow[]));
     load();
     let timer: ReturnType<typeof setTimeout> | null = null;
-    const ch = supabase.channel("team-today").on("postgres_changes", { event: "INSERT", schema: "public", table: "attendance_events" }, () => {
+    const refresh = () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(load, 800);
-    }).subscribe();
+    };
+    const ch = supabase.channel("team-today")
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "attendance_events" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "attendance_days" }, refresh)
+      .subscribe();
     return () => { alive = false; if (timer) clearTimeout(timer); supabase.removeChannel(ch); };
   }, []);
 
@@ -33,7 +37,9 @@ export function TeamTodayCard({ departmentId, className }: { departmentId?: stri
   const remote = scope.filter((r) => ["remote", "field", "travel", "training"].includes(r.att_status));
   const late = scope.filter((r) => r.late);
   const leave = scope.filter((r) => r.on_leave || r.att_status === "leave");
-  const notYet = scope.filter((r) => !r.first_in && !r.on_leave && r.att_status !== "leave");
+  // Somebody who reported themselves absent (0088) is not "not yet in" — they said they are not coming.
+  const absent = scope.filter((r) => !r.first_in && r.att_status === "absent" && !!r.absence_reason);
+  const notYet = scope.filter((r) => !r.first_in && !r.on_leave && r.att_status !== "leave" && !r.absence_reason);
 
   const stats: { label: string; value: number; tone: string }[] = [
     { label: "In now", value: inNow.length, tone: "text-success" },
@@ -41,6 +47,7 @@ export function TeamTodayCard({ departmentId, className }: { departmentId?: stri
     { label: "Late", value: late.length, tone: late.length ? "text-warn" : "text-muted" },
     { label: "Not yet in", value: notYet.length, tone: notYet.length ? "text-warn" : "text-muted" },
     { label: "On leave", value: leave.length, tone: "text-muted" },
+    { label: "Absent", value: absent.length, tone: absent.length ? "text-danger" : "text-muted" },
   ];
 
   return (
@@ -51,7 +58,7 @@ export function TeamTodayCard({ departmentId, className }: { departmentId?: stri
           <div className="space-y-2"><Skeleton className="h-9" /><Skeleton className="h-7 w-2/3" /></div>
         ) : (
           <>
-            <div className="grid grid-cols-5 gap-2">
+            <div className="grid grid-cols-3 min-[480px]:grid-cols-6 gap-2">
               {stats.map((s) => (
                 <div key={s.label} className="min-w-0">
                   <div className={cn("text-[1.25rem] font-semibold num leading-tight", s.tone)}>{s.value}</div>
@@ -69,6 +76,11 @@ export function TeamTodayCard({ departmentId, className }: { departmentId?: stri
                   </Link>
                 ))}
                 {inNow.length > 14 && <span className="pill tone-muted">+{inNow.length - 14}</span>}
+              </div>
+            )}
+            {absent.length > 0 && (
+              <div className="text-[11px] text-muted mt-2">
+                Absent today: {absent.slice(0, 6).map((r, i) => <span key={r.user_id} title={absenceText(r.absence_reason, r.absence_note)}>{i > 0 ? ", " : ""}{r.full_name.split(" ")[0]} <span className="text-danger">({absenceText(r.absence_reason, null)})</span></span>)}{absent.length > 6 ? ` +${absent.length - 6}` : ""}
               </div>
             )}
             {notYet.length > 0 && <div className="text-[11px] text-muted mt-2 truncate">Not yet in: {notYet.slice(0, 6).map((r) => r.full_name.split(" ")[0]).join(", ")}{notYet.length > 6 ? ` +${notYet.length - 6}` : ""}</div>}

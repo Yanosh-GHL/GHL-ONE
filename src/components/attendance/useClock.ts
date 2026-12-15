@@ -3,7 +3,7 @@
 import * as React from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useSession } from "@/components/providers/SessionProvider";
-import { deriveClock, istDay, istDayRange, type AttendanceEvent, type ClockKind, type ClockMode, type ClockSnapshot } from "./attendanceUtils";
+import { deriveClock, istDay, istDayRange, type AbsenceReason, type AttendanceEvent, type ClockKind, type ClockMode, type ClockSnapshot } from "./attendanceUtils";
 import { announceDataChange } from "@/components/providers/LiveDataProvider";
 
 export type ClockActionInput = { kind: ClockKind; mode?: ClockMode; note?: string; shareLocation?: boolean; /** `break_types.key` for `break_start` (defaults to tea) */ breakType?: string };
@@ -32,17 +32,21 @@ export function useClock() {
   const [busy, setBusy] = React.useState(false);
   const ownActionUntil = React.useRef(0);
 
+  const [absence, setAbsence] = React.useState<TodayAbsence | null>(null);
+
   const reload = React.useCallback(async (): Promise<AttendanceEvent[] | null> => {
     // Always "today" as of now, so a tab left open since yesterday catches up on the next read.
-    const { from, to } = istDayRange(istDay());
-    const { data, error } = await createClient()
-      .from("attendance_events")
-      .select("*")
-      .eq("user_id", profile.id)
-      .gte("occurred_at", from)
-      .lte("occurred_at", to)
-      .order("occurred_at");
+    const day = istDay();
+    const { from, to } = istDayRange(day);
+    const supabase = createClient();
+    const [{ data, error }, dayRow] = await Promise.all([
+      supabase.from("attendance_events").select("*").eq("user_id", profile.id).gte("occurred_at", from).lte("occurred_at", to).order("occurred_at"),
+      // A self-reported absence (0088) lives on the day row, not in the events.
+      supabase.from("attendance_days").select("status,absence_reason,absence_note,absence_reported_at").eq("user_id", profile.id).eq("day", day).maybeSingle(),
+    ]);
     if (error) return null;
+    const d = dayRow.data;
+    setAbsence(d && d.status === "absent" && d.absence_reported_at ? { reason: d.absence_reason as AbsenceReason, note: d.absence_note, reportedAt: d.absence_reported_at } : null);
     setEvents(data || []);
     return data || [];
   }, [profile.id]);
@@ -64,6 +68,8 @@ export function useClock() {
       .channel(`clock-${profile.id}-${Math.random().toString(36).slice(2, 8)}`)
       // Our own clock action already reloads; skip the echo of that same insert (see act()).
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "attendance_events", filter: `user_id=eq.${profile.id}` }, () => { if (Date.now() > ownActionUntil.current) reload(); })
+      // An absence reported (or taken back) in another tab, or a manager's correction of today.
+      .on("postgres_changes", { event: "*", schema: "public", table: "attendance_days", filter: `user_id=eq.${profile.id}` }, () => { if (Date.now() > ownActionUntil.current) reload(); })
       .subscribe();
     const tick = setInterval(() => setNow(Date.now()), 60_000);
     const onVis = () => { if (document.visibilityState === "visible") { setNow(Date.now()); reload(); } };
@@ -134,5 +140,40 @@ export function useClock() {
     }
   }, [reload, snapshot]);
 
-  return { snapshot, loading: events === null, busy, act, reload, now };
+  /** Mark today absent (or change the reason). No approval: the manager and department head are told. */
+  const reportAbsence = React.useCallback(async (reason: AbsenceReason, note: string): Promise<{ error?: string; notified?: number; updated?: boolean }> => {
+    setBusy(true);
+    try {
+      const { data, error } = await createClient().rpc("report_absence", { p_reason: reason, p_note: note.trim() || undefined });
+      if (error) { await reload(); return { error: NETWORK_RE.test(error.message || "") ? "Could not reach the server, so this was not saved. Check your connection and try again." : error.message }; }
+      await reload();
+      announceDataChange("attendance_days");
+      const r = (data || {}) as { notified?: number; updated?: boolean };
+      return { notified: r.notified ?? 0, updated: !!r.updated };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    } finally {
+      setBusy(false);
+    }
+  }, [reload]);
+
+  /** Take back today's absence report — only while nobody has clocked in. */
+  const cancelAbsence = React.useCallback(async (): Promise<{ error?: string }> => {
+    setBusy(true);
+    try {
+      const { error } = await createClient().rpc("cancel_absence");
+      await reload();
+      if (error) return { error: error.message };
+      announceDataChange("attendance_days");
+      return {};
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    } finally {
+      setBusy(false);
+    }
+  }, [reload]);
+
+  return { snapshot, absence, loading: events === null, busy, act, reload, now, reportAbsence, cancelAbsence };
 }
+
+export type TodayAbsence = { reason: AbsenceReason; note: string | null; reportedAt: string };

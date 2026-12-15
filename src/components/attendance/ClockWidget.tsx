@@ -3,12 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { AlertTriangle, Check, Clock, Coffee, Loader2, LogIn, LogOut, MapPin, Play, RotateCcw, ShieldCheck, ChevronRight, X } from "lucide-react";
+import { AlertTriangle, Check, Clock, Coffee, Loader2, LogIn, LogOut, MapPin, Play, RotateCcw, ShieldCheck, ChevronRight, UserX, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button, Card, CardHeader, Modal, Pill, Skeleton, Textarea, useToast } from "@/components/ui";
 import { cn, type Tables } from "@/lib/utils";
-import { useClock } from "./useClock";
-import { fmtMinutes, istTime, MODES, MODE_LABEL, SHARE_LOCATION_KEY, type ClockKind, type ClockMode, type ClockSnapshot } from "./attendanceUtils";
+import { useClock, type TodayAbsence } from "./useClock";
+import { ABSENCE_REASONS, absenceText, fmtMinutes, istTime, MODES, MODE_LABEL, SHARE_LOCATION_KEY, type AbsenceReason, type ClockKind, type ClockMode, type ClockSnapshot } from "./attendanceUtils";
 
 /* ------------------------------------------------------------ helpers */
 function phaseLabel(s: ClockSnapshot) {
@@ -156,6 +156,69 @@ function BreakForm({ onClose, onSubmit, busy }: { onClose: () => void; onSubmit:
   );
 }
 
+/* ------------------------------------------------------- absence modal */
+/** "I can't come in today" — today only (future days are Leave). No approval; the manager and the
+ *  department head are told at once. Enforced by `report_absence` (0088). */
+export function AbsenceModal({ open, onClose, onSubmit, busy, current }: { open: boolean; onClose: () => void; onSubmit: (reason: AbsenceReason, note: string) => Promise<void>; busy: boolean; current?: TodayAbsence | null }) {
+  return (
+    <Modal open={open} onClose={onClose} title={<span className="inline-flex items-center gap-2"><UserX size={15} className="text-muted" /> {current ? "Change your absence reason" : "Can’t come in today"}</span>} width={480}>
+      {open && <AbsenceForm onClose={onClose} onSubmit={onSubmit} busy={busy} current={current} />}
+    </Modal>
+  );
+}
+
+function AbsenceForm({ onClose, onSubmit, busy, current }: { onClose: () => void; onSubmit: (reason: AbsenceReason, note: string) => Promise<void>; busy: boolean; current?: TodayAbsence | null }) {
+  const [reason, setReason] = React.useState<AbsenceReason>(current?.reason || "sick");
+  const [note, setNote] = React.useState(current?.note || "");
+  const needsNote = reason === "other";
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (needsNote && !note.trim()) return; onSubmit(reason, note); }} className="space-y-[var(--s3)]">
+      <div>
+        <div className="label">Why are you not coming in?</div>
+        <div className="grid grid-cols-2 gap-2">
+          {ABSENCE_REASONS.map((r) => (
+            <button key={r.key} type="button" onClick={() => setReason(r.key)} aria-pressed={reason === r.key} className={cn("text-left rounded-[var(--radius-sm)] border p-2.5 transition-colors", reason === r.key ? "border-[var(--brand)] bg-[var(--info-bg)]" : "hover:border-[var(--line-strong)]")}>
+              <div className="flex items-center gap-1.5 text-sm font-medium">{reason === r.key && <Check size={13} className="text-[var(--brand-2)]" />}{r.label}</div>
+              <div className="text-[11px] text-muted mt-0.5 leading-snug">{r.hint}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="block">
+        <span className="label">Note {needsNote ? <span className="text-danger">(required for Other)</span> : <span className="text-muted font-normal">(optional)</span>}</span>
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Fever since last night, will update tomorrow" style={{ minHeight: 56 }} maxLength={300} required={needsNote} />
+      </label>
+      <div className="text-[11px] text-muted leading-snug">
+        This marks <b>today only</b> as absent. Your manager and department head are told straight away. It does not use your leave balance — for future days, or to take it as paid leave, apply in Leave. If you come in after all, just clock in.
+      </div>
+      <div className="flex items-center justify-end gap-2 pt-1">
+        <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button type="submit" variant="danger" loading={busy} disabled={needsNote && !note.trim()}><UserX size={14} /> {current ? "Update" : "Mark me absent today"}</Button>
+      </div>
+    </form>
+  );
+}
+
+/** Today's reported absence, with Change and Undo. Shown in place of the usual clock buttons. */
+function AbsenceState({ absence, busy, onChange, onUndo, onClockIn, compact }: { absence: TodayAbsence; busy: boolean; onChange: () => void; onUndo: () => void; onClockIn: () => void; compact?: boolean }) {
+  return (
+    <div className="space-y-2">
+      <div className="rounded-[var(--radius-sm)] border tone-danger px-2.5 py-2 text-xs flex items-start gap-2">
+        <UserX size={14} className="shrink-0 mt-0.5" />
+        <span className="min-w-0">
+          <span className="font-medium">You marked today as absent</span> · {absenceText(absence.reason, absence.note)}
+          <span className="block opacity-80">Reported at {istTime(absence.reportedAt)}. Your manager has been told.</span>
+        </span>
+      </div>
+      <div className={cn("flex items-center gap-2", compact ? "" : "flex-wrap")}>
+        <Button size="sm" variant="secondary" onClick={onChange} disabled={busy} className={compact ? "flex-1" : undefined}>Change reason</Button>
+        <Button size="sm" variant="ghost" onClick={onUndo} loading={busy} className={compact ? "flex-1" : undefined}><RotateCcw size={13} /> Undo</Button>
+        <Button size="sm" variant="ghost" onClick={onClockIn} disabled={busy} className={compact ? "flex-1" : undefined} title="Clocking in replaces the absence"><LogIn size={13} /> Clock in</Button>
+      </div>
+    </div>
+  );
+}
+
 /* -------------------------------------------------------- action buttons */
 type ActKind = "clock_out" | "break_start" | "break_end";
 /** `pending` is the action in flight: that button spins, the others wait. Clock out used to be only
@@ -205,6 +268,7 @@ export function useClockController() {
   const [breakModal, setBreakModal] = React.useState(false);
   const [pending, setPending] = React.useState<ClockKind | null>(null);
   const [failure, setFailure] = React.useState<{ message: string; retryable?: boolean; kind: ActKind } | null>(null);
+  const [absenceModal, setAbsenceModal] = React.useState(false);
 
   async function clockIn(mode: ClockMode, note: string, share: boolean) {
     setPending("clock_in");
@@ -229,9 +293,20 @@ export function useClockController() {
     toast.push(r.breakMaxMinutes ? `Break started · up to ${r.breakMaxMinutes} min` : "Break started", "success");
     if (r.coverageWarning) toast.push("Heads up: nobody else is marked available in your department right now — your lead has been told so they can cover.", "info");
   }
+  async function markAbsent(reason: AbsenceReason, note: string) {
+    const r = await clock.reportAbsence(reason, note);
+    if (r.error) return toast.push(r.error, "danger");
+    setAbsenceModal(false);
+    toast.push(r.updated ? "Reason updated" : r.notified ? `Marked absent for today — ${r.notified === 1 ? "your manager has" : "your manager and department head have"} been told. Get well soon.` : "Marked absent for today", "success");
+  }
+  async function undoAbsent() {
+    const r = await clock.cancelAbsence();
+    if (r.error) return toast.push(r.error, "danger");
+    toast.push("Absence taken back — your manager has been told", "success");
+  }
   const retry = () => { if (failure) act(failure.kind); };
   const dismiss = () => setFailure(null);
-  return { ...clock, modal, setModal, breakModal, setBreakModal, clockIn, act, startBreak, pending, failure, retry, dismiss };
+  return { ...clock, modal, setModal, breakModal, setBreakModal, absenceModal, setAbsenceModal, markAbsent, undoAbsent, clockIn, act, startBreak, pending, failure, retry, dismiss };
 }
 
 /* ------------------------------------------------------------ top bar */
@@ -251,7 +326,8 @@ export function ClockWidget({ className }: { className?: string }) {
 
   const s = c.snapshot;
   const dot = !s ? "var(--line-strong)" : s.phase === "in" ? "var(--success)" : s.phase === "break" ? "var(--warn)" : s.phase === "done" ? "var(--fg-muted)" : "var(--line-strong)";
-  const short = !s ? "…" : s.phase === "in" || s.phase === "break" ? fmtMinutes(s.minutes) : s.phase === "done" ? "Out" : "Clock in";
+  const absent = !!c.absence && s?.phase === "out";
+  const short = !s ? "…" : absent ? "Absent" : s.phase === "in" || s.phase === "break" ? fmtMinutes(s.minutes) : s.phase === "done" ? "Out" : "Clock in";
 
   return (
     <div ref={ref} className={cn("relative inline-flex", className)}>
@@ -259,11 +335,11 @@ export function ClockWidget({ className }: { className?: string }) {
         type="button"
         onClick={() => setOpen((o) => !o)}
         className={cn("h-9 px-2.5 rounded-[var(--radius-sm)] border bg-[var(--bg)] inline-flex items-center gap-2 text-sm hover:border-[var(--line-strong)] transition-colors", open && "border-[var(--line-strong)]")}
-        title={s ? phaseLabel(s) : "Attendance"}
+        title={absent ? "Marked absent today" : s ? phaseLabel(s) : "Attendance"}
         aria-haspopup="dialog"
         aria-expanded={open}
       >
-        <span className="relative inline-flex w-2 h-2 rounded-full" style={{ background: dot }}>{s?.phase === "in" && <span className="absolute inset-0 rounded-full animate-ping opacity-60" style={{ background: dot }} />}</span>
+        <span className="relative inline-flex w-2 h-2 rounded-full" style={{ background: absent ? "var(--danger)" : dot }}>{s?.phase === "in" && <span className="absolute inset-0 rounded-full animate-ping opacity-60" style={{ background: dot }} />}</span>
         <Clock size={14} className="text-muted" />
         <span className="num hidden min-[400px]:inline">{short}</span>
       </button>
@@ -278,14 +354,25 @@ export function ClockWidget({ className }: { className?: string }) {
             <>
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-sm font-medium truncate">{phaseLabel(s)}</div>
+                  <div className="text-sm font-medium truncate">{absent ? "Absent today" : phaseLabel(s)}</div>
                   <div className="text-[11px] text-muted">{s.phase === "out" ? "Today" : `${fmtMinutes(s.minutes)} worked${s.breakMinutes >= 1 ? ` · ${fmtMinutes(s.breakMinutes)} break` : ""}${s.mode ? ` · ${MODE_LABEL[s.mode]}` : ""}`}</div>
                 </div>
-                <Pill tone={phaseTone(s)}>{s.phase === "in" ? "In" : s.phase === "break" ? "Break" : s.phase === "done" ? "Out" : "—"}</Pill>
+                <Pill tone={absent ? "tone-danger" : phaseTone(s)}>{absent ? "Absent" : s.phase === "in" ? "In" : s.phase === "break" ? "Break" : s.phase === "done" ? "Out" : "—"}</Pill>
               </div>
-              <div className="flex items-center gap-2 mt-3">
-                <ActionButtons snapshot={s} busy={c.busy} pending={c.pending} onClockIn={() => { setOpen(false); c.setModal(true); }} onAct={(k) => c.act(k)} full />
-              </div>
+              {absent && c.absence ? (
+                <div className="mt-3">
+                  <AbsenceState absence={c.absence} busy={c.busy} compact onChange={() => { setOpen(false); c.setAbsenceModal(true); }} onUndo={c.undoAbsent} onClockIn={() => { setOpen(false); c.setModal(true); }} />
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2 mt-3">
+                    <ActionButtons snapshot={s} busy={c.busy} pending={c.pending} onClockIn={() => { setOpen(false); c.setModal(true); }} onAct={(k) => c.act(k)} full />
+                  </div>
+                  {s.phase === "out" && (
+                    <button type="button" onClick={() => { setOpen(false); c.setAbsenceModal(true); }} className="mt-2 inline-flex items-center gap-1.5 text-xs text-muted hover:text-[var(--fg)]"><UserX size={12} /> Can’t come in today?</button>
+                  )}
+                </>
+              )}
               <ClockFailure failure={c.failure} busy={c.busy} onRetry={c.retry} onDismiss={c.dismiss} className="mt-2" />
               <TransparencyNote className="mt-2.5" />
               <Link href="/attendance" onClick={() => setOpen(false)} className="mt-2 flex items-center justify-between text-xs text-muted hover:text-[var(--fg)]">My attendance <ChevronRight size={13} /></Link>
@@ -295,6 +382,7 @@ export function ClockWidget({ className }: { className?: string }) {
       )}
       <ClockInModal open={c.modal} onClose={() => c.setModal(false)} onSubmit={c.clockIn} busy={c.busy} defaultMode={s?.mode} />
       <BreakModal open={c.breakModal} onClose={() => c.setBreakModal(false)} onSubmit={c.startBreak} busy={c.busy} />
+      <AbsenceModal open={c.absenceModal} onClose={() => c.setAbsenceModal(false)} onSubmit={c.markAbsent} busy={c.busy} current={c.absence} />
     </div>
   );
 }
@@ -306,9 +394,10 @@ export function ClockCard({ className }: { className?: string }) {
   const s = c.snapshot;
   const [details, setDetails] = React.useState(false);
   const pathname = usePathname();
+  const absent = !!c.absence && s?.phase === "out";
   return (
     <Card className={className}>
-      <CardHeader title={<span className="inline-flex items-center gap-2"><Clock size={15} className="text-muted" /> Attendance today</span>} subtitle={s ? phaseLabel(s) : "Loading…"} action={s && <Pill tone={phaseTone(s)} size="lg">{s.phase === "in" ? "Clocked in" : s.phase === "break" ? "On break" : s.phase === "done" ? "Clocked out" : "Not in yet"}</Pill>} />
+      <CardHeader title={<span className="inline-flex items-center gap-2"><Clock size={15} className="text-muted" /> Attendance today</span>} subtitle={absent ? "Marked absent" : s ? phaseLabel(s) : "Loading…"} action={s && <Pill tone={absent ? "tone-danger" : phaseTone(s)} size="lg">{absent ? "Absent" : s.phase === "in" ? "Clocked in" : s.phase === "break" ? "On break" : s.phase === "done" ? "Clocked out" : "Not in yet"}</Pill>} />
       <div className="px-[var(--s4)] pb-[var(--s4)]">
         {!s ? (
           <div className="space-y-2"><Skeleton className="h-10 w-1/2" /><Skeleton className="h-9" /></div>
@@ -326,8 +415,16 @@ export function ClockCard({ className }: { className?: string }) {
                 {s.mode && <Pill tone="tone-neutral">{MODE_LABEL[s.mode]}</Pill>}
               </div>
             </div>
+            {absent && c.absence && (
+              <div className="mt-[var(--s3)]">
+                <AbsenceState absence={c.absence} busy={c.busy} onChange={() => c.setAbsenceModal(true)} onUndo={c.undoAbsent} onClockIn={() => c.setModal(true)} />
+              </div>
+            )}
             <div className="flex items-center gap-2 mt-[var(--s3)] flex-wrap">
-              <ActionButtons snapshot={s} busy={c.busy} pending={c.pending} onClockIn={() => c.setModal(true)} onAct={(k) => c.act(k)} size="md" />
+              {!absent && <ActionButtons snapshot={s} busy={c.busy} pending={c.pending} onClockIn={() => c.setModal(true)} onAct={(k) => c.act(k)} size="md" />}
+              {!absent && s.phase === "out" && (
+                <Button size="md" variant="ghost" onClick={() => c.setAbsenceModal(true)} disabled={c.busy}><UserX size={14} /> Can’t come in today</Button>
+              )}
               {/* Was a link to /attendance — which, on the attendance page itself, went nowhere. It now
                   opens today's full record wherever the card is shown. */}
               <button type="button" onClick={() => setDetails(true)} className="btn btn-ghost ml-auto text-xs">Details <ChevronRight size={13} /></button>
@@ -350,6 +447,7 @@ export function ClockCard({ className }: { className?: string }) {
       </div>
       <ClockInModal open={c.modal} onClose={() => c.setModal(false)} onSubmit={c.clockIn} busy={c.busy} defaultMode={s?.mode} />
       <BreakModal open={c.breakModal} onClose={() => c.setBreakModal(false)} onSubmit={c.startBreak} busy={c.busy} />
+      <AbsenceModal open={c.absenceModal} onClose={() => c.setAbsenceModal(false)} onSubmit={c.markAbsent} busy={c.busy} current={c.absence} />
       <Modal open={details && !!s} onClose={() => setDetails(false)} title={<span className="inline-flex items-center gap-2"><Clock size={15} className="text-muted" /> Today&apos;s attendance</span>} width={480}>
         {s && (
           <div className="p-[var(--s4)] space-y-[var(--s3)] text-sm">

@@ -1849,6 +1849,9 @@ export type Database = {
       }
       attendance_days: {
         Row: {
+          absence_note: string | null
+          absence_reason: string | null
+          absence_reported_at: string | null
           corrected_by: string | null
           correction_note: string | null
           day: string
@@ -1864,6 +1867,9 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          absence_note?: string | null
+          absence_reason?: string | null
+          absence_reported_at?: string | null
           corrected_by?: string | null
           correction_note?: string | null
           day: string
@@ -1879,6 +1885,9 @@ export type Database = {
           user_id: string
         }
         Update: {
+          absence_note?: string | null
+          absence_reason?: string | null
+          absence_reported_at?: string | null
           corrected_by?: string | null
           correction_note?: string | null
           day?: string
@@ -14094,6 +14103,8 @@ export type Database = {
       attendance_board: {
         Args: { p_day?: string }
         Returns: {
+          absence_note: string
+          absence_reason: string
           att_status: string
           avatar_url: string
           department_id: string
@@ -14272,6 +14283,7 @@ export type Database = {
       can_view_screen: { Args: { p_key: string }; Returns: boolean }
       can_view_task: { Args: { t: string }; Returns: boolean }
       can_view_workflow_run: { Args: { p_run: string }; Returns: boolean }
+      cancel_absence: { Args: never; Returns: Json }
       cancel_meeting: {
         Args: { p_meeting: string; p_reason?: string }
         Returns: Json
@@ -14889,6 +14901,9 @@ export type Database = {
       my_attendance: {
         Args: { p_from: string; p_to: string }
         Returns: {
+          absence_note: string | null
+          absence_reason: string | null
+          absence_reported_at: string | null
           corrected_by: string | null
           correction_note: string | null
           day: string
@@ -15136,6 +15151,10 @@ export type Database = {
           p_source_type?: string
           p_value: string
         }
+        Returns: Json
+      }
+      report_absence: {
+        Args: { p_note?: string; p_reason: string }
         Returns: Json
       }
       remove_user_keep_records: {

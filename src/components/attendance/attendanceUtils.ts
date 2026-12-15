@@ -42,6 +42,22 @@ export const ATT_STATUS_COLOR: Record<string, string> = {
 };
 export const CORRECTABLE_STATUSES = ["present", "late", "half_day", "remote", "field", "travel", "training", "leave", "absent"] as const;
 
+/** Reasons a person can give when they mark themselves absent (`report_absence`, 0088). Keep in step with
+ *  the check constraint on `attendance_days.absence_reason` and `absence_reason_label()` in SQL. */
+export type AbsenceReason = "sick" | "family" | "transport" | "other";
+export const ABSENCE_REASONS: { key: AbsenceReason; label: string; hint: string }[] = [
+  { key: "sick", label: "Sick", hint: "Not well enough to work" },
+  { key: "family", label: "Family emergency", hint: "Something at home needs you" },
+  { key: "transport", label: "Travel or transport", hint: "Cannot get to work today" },
+  { key: "other", label: "Other", hint: "Add a short note" },
+];
+export const ABSENCE_REASON_LABEL: Record<string, string> = Object.fromEntries(ABSENCE_REASONS.map((r) => [r.key, r.label]));
+/** "Sick — Fever" — the reason and the person's note, as one line. */
+export function absenceText(reason: string | null | undefined, note: string | null | undefined) {
+  if (!reason) return "";
+  return `${ABSENCE_REASON_LABEL[reason] || reason}${note ? ` — ${note}` : ""}`;
+}
+
 /* --------------------------------------------------------------- IST time */
 const IST = "Asia/Kolkata";
 const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit" });
