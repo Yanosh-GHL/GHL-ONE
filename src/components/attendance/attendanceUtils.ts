@@ -37,7 +37,7 @@ export const ATT_STATUS_TONE: Record<string, string> = {
 };
 /** Solid colour for heatmap cells / avatars rings. */
 export const ATT_STATUS_COLOR: Record<string, string> = {
-  present: "var(--success)", late: "var(--warn)", half_day: "var(--info)", remote: "var(--info)", field: "var(--violet)", travel: "var(--violet)", training: "var(--violet)",
+  present: "var(--success)", late: "var(--late)", half_day: "var(--info)", remote: "var(--info)", field: "var(--violet)", travel: "var(--violet)", training: "var(--violet)",
   leave: "var(--orange)", absent: "var(--danger)", not_yet: "var(--line-strong)", wfh: "var(--info)",
 };
 export const CORRECTABLE_STATUSES = ["present", "late", "half_day", "remote", "field", "travel", "training", "leave", "absent"] as const;

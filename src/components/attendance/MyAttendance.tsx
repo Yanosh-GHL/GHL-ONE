@@ -247,7 +247,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                       >
                         {Number(day.slice(-2))}
                         {Icon && <Icon size={9} strokeWidth={2.5} className="absolute bottom-0.5 left-0.5" style={{ color }} aria-hidden />}
-                        {d?.late && d.status !== "late" && <Clock size={9} strokeWidth={2.5} className="absolute top-0.5 right-0.5 text-warn" aria-hidden />}
+                        {d?.late && d.status !== "late" && <Clock size={9} strokeWidth={2.5} className="absolute top-0.5 right-0.5" style={{ color: "var(--late)" }} aria-hidden />}
                         {d?.missing_checkout && day !== today && <AlertTriangle size={9} className="absolute bottom-0.5 right-0.5 text-warn" aria-hidden />}
                       </button>
                     );

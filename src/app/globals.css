@@ -24,6 +24,7 @@
   --success-bg: #dcfce7;
   --warn: #b45309;
   --warn-bg: #fef3c7;
+  --late: #eab308; /* attendance "Late": yellow, so it never reads as Absent's red */
   --danger: #b91c1c;
   --danger-bg: #fee2e2;
   --info: #1d4ed8;
@@ -64,6 +65,7 @@
   --success-bg: rgba(22, 163, 74, 0.18);
   --warn: #fbbf24;
   --warn-bg: rgba(217, 119, 6, 0.18);
+  --late: #facc15;
   --danger: #f87171;
   --danger-bg: rgba(220, 38, 38, 0.2);
   --info: #60a5fa;
