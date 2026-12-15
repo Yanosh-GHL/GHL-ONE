@@ -1,6 +1,6 @@
 import { getSession } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
-import { isCompanySuperAdmin } from "@/lib/permissions";
+import { isSuperAdminHere } from "@/lib/permissions";
 import type { DepartmentHealth } from "@/components/departments/DepartmentCard";
 import { DepartmentsManager } from "@/components/departments/DepartmentsManager";
 
@@ -15,7 +15,7 @@ export default async function DepartmentsPage() {
   const [{ data: health }, { data: departments }, canManage] = await Promise.all([
     supabase.rpc("department_health"),
     supabase.from("departments").select("*").order("position"),
-    isCompanySuperAdmin(),
+    isSuperAdminHere(),
   ]);
   await sessionCheck; // redirects if the account may not use the app
   const meta = new Map((departments || []).map((d) => [d.id, d]));

@@ -117,3 +117,30 @@ export const isCompanySuperAdmin = cache(async (): Promise<boolean> => {
     return false;
   }
 });
+
+/**
+ * "Super Admin of the company I am working in" — for showing company-administration buttons
+ * (Add people, department management).
+ *
+ * True for: the `company_super_admin` role; the Super Admin hierarchy level (Jamin Bazaar's admin
+ * holds the level but not the role, and has_perm already grants that level everything); or a
+ * platform owner working inside a company. The same test 0081 uses for "a Super Admin".
+ * A courtesy only — the database still decides every write (dept_write, invites_rw).
+ */
+export const isSuperAdminHere = cache(async (): Promise<boolean> => {
+  if (await isCompanySuperAdmin()) return true;
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) return false;
+    const [{ data: p }, { data: owner }] = await Promise.all([
+      supabase.from("profiles").select("role,is_active").eq("id", user.id).maybeSingle(),
+      supabase.rpc("is_platform_owner"),
+    ]);
+    return (p?.role === "super_admin" && !!p?.is_active) || owner === true;
+  } catch {
+    return false;
+  }
+});

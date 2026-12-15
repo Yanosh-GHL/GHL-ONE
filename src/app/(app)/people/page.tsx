@@ -1,6 +1,6 @@
 import { getSession } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
-import { isCompanySuperAdmin } from "@/lib/permissions";
+import { isSuperAdminHere } from "@/lib/permissions";
 import { Directory } from "@/components/people/Directory";
 import { DIRECTORY_SELECT, type DirectoryPerson } from "@/components/people/types";
 
@@ -15,7 +15,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   const supabase = await createClient();
   const [{ data }, canInvite] = await Promise.all([
     supabase.from("profiles").select(DIRECTORY_SELECT).eq("is_active", true).order("full_name"),
-    isCompanySuperAdmin(),
+    isSuperAdminHere(),
   ]);
   await sessionCheck; // redirects if the account may not use the app
   return (
