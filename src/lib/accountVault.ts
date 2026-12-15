@@ -33,7 +33,11 @@ export type VaultEntry = {
   rt: string;
   /** when it was saved (ms) */
   saved: number;
+  /** Companies this account is a member of, as they were when it was last active — a menu only;
+   *  entering one is re-checked by set_active_workspace as that account. */
+  orgs?: SavedOrg[];
 };
+export type SavedOrg = { id: string; name: string; code: string | null; accent: string | null };
 export type SavedAccount = Omit<VaultEntry, "rt">;
 
 const enc = new TextEncoder();
@@ -115,7 +119,7 @@ export async function writeVault(entries: VaultEntry[]): Promise<void> {
 }
 
 export function publicView(entries: VaultEntry[]): SavedAccount[] {
-  return entries.map(({ id, email, name, org, saved }) => ({ id, email, name, org, saved }));
+  return entries.map(({ id, email, name, org, saved, orgs }) => ({ id, email, name, org, saved, orgs: orgs || [] }));
 }
 
 /** Supabase's own session cookies (`sb-<ref>-auth-token`, possibly chunked `.0`, `.1`…). */

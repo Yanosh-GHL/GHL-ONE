@@ -12,16 +12,19 @@ import { cn } from "@/lib/utils";
  * account (data, permissions, company, realtime channels) survives the switch.
  */
 
-export type SavedAccount = { id: string; email: string; name: string; org: string | null; saved: number };
+export type SavedOrg = { id: string; name: string; code: string | null; accent: string | null };
+export type SavedAccount = { id: string; email: string; name: string; org: string | null; saved: number; orgs: SavedOrg[] };
 type AccountsState = { enabled: boolean; saved: SavedAccount[]; max: number };
 
 const SWITCHED_KEY = "ghl.account.switched";
+/** A message to show after the reload that a switch causes (e.g. access to the chosen company was removed). */
+export const SWITCH_NOTE_KEY = "ghl.account.note";
 
-async function post(body: Record<string, unknown>): Promise<{ ok: boolean; error?: string; redirect?: string }> {
+async function post(body: Record<string, unknown>): Promise<{ ok: boolean; error?: string; redirect?: string; warning?: string | null }> {
   try {
     const res = await fetch("/api/accounts", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const j = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; redirect?: string };
-    return { ok: !!j.ok, error: j.error || (res.ok ? undefined : `Request failed (${res.status})`), redirect: j.redirect };
+    const j = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; redirect?: string; warning?: string | null };
+    return { ok: !!j.ok, error: j.error || (res.ok ? undefined : `Request failed (${res.status})`), redirect: j.redirect, warning: j.warning };
   } catch {
     return { ok: false, error: "Could not reach the server. Check your connection." };
   }
@@ -48,16 +51,35 @@ export function useSavedAccounts(load = true) {
   return { state, reload: () => setRound((r) => r + 1) };
 }
 
-export async function switchToAccount(id: string): Promise<string | null> {
+/** Switch to a saved account — and, optionally, straight into one of its companies. */
+export async function switchToAccount(id: string, org?: string): Promise<string | null> {
   // The open page must not refresh the outgoing session while the server swaps it.
   try { await createClient().auth.stopAutoRefresh(); } catch { /* ignore */ }
-  const r = await post({ action: "switch", id });
+  const r = await post({ action: "switch", id, org });
   if (!r.ok) {
     try { await createClient().auth.startAutoRefresh(); } catch { /* ignore */ }
     return r.error || "Could not switch account.";
   }
+  if (r.warning) { try { window.sessionStorage.setItem(SWITCH_NOTE_KEY, r.warning); } catch { /* private mode */ } }
   goAfterChange(r.redirect);
   return null;
+}
+
+/** Save the active account and go to the sign-in page for another one. Returns an error, or navigates. */
+export async function addAccount(): Promise<string | null> {
+  try { await createClient().auth.stopAutoRefresh(); } catch { /* ignore */ }
+  const r = await post({ action: "add" });
+  if (!r.ok) {
+    try { await createClient().auth.startAutoRefresh(); } catch { /* ignore */ }
+    return r.error || "Could not add an account.";
+  }
+  goAfterChange(r.redirect);
+  return null;
+}
+
+export async function removeSavedAccount(id: string): Promise<string | null> {
+  const r = await post({ action: "remove", id });
+  return r.ok ? null : r.error || "Could not remove the account.";
 }
 
 /** Another tab switched account: this tab is showing the previous one, so reload it. */
@@ -85,17 +107,15 @@ export function AccountMenuSection({ currentId }: { currentId: string }) {
   }
   async function remove(a: SavedAccount) {
     setBusy("rm:" + a.id); setError(null);
-    const r = await post({ action: "remove", id: a.id });
+    const err = await removeSavedAccount(a.id);
     setBusy(null);
-    if (!r.ok) setError(r.error || "Could not remove the account.");
+    if (err) setError(err);
     reload();
   }
   async function add() {
     setBusy("add"); setError(null);
-    try { await createClient().auth.stopAutoRefresh(); } catch { /* ignore */ }
-    const r = await post({ action: "add" });
-    if (!r.ok) { setError(r.error || "Could not add an account."); setBusy(null); return; }
-    goAfterChange(r.redirect);
+    const err = await addAccount();
+    if (err) { setError(err); setBusy(null); }
   }
   async function signOutAll() {
     setBusy("all"); setError(null);

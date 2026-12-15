@@ -2009,6 +2009,8 @@ export type Database = {
       }
       audit_logs: {
         Row: {
+          admin_mode: boolean
+          admin_visit_id: string | null
           action: string
           actor_id: string | null
           actor_label: string | null
@@ -2024,6 +2026,8 @@ export type Database = {
           task_id: string | null
         }
         Insert: {
+          admin_mode?: boolean
+          admin_visit_id?: string | null
           action: string
           actor_id?: string | null
           actor_label?: string | null
@@ -2039,6 +2043,8 @@ export type Database = {
           task_id?: string | null
         }
         Update: {
+          admin_mode?: boolean
+          admin_visit_id?: string | null
           action?: string
           actor_id?: string | null
           actor_label?: string | null
@@ -14865,6 +14871,8 @@ export type Database = {
         Args: { p_feature: string; p_locked: boolean; p_reason?: string }
         Returns: undefined
       }
+      leave_admin_mode: { Args: never; Returns: Json }
+      log_account_switch: { Args: { p_from?: string }; Returns: undefined }
       log_access_event: {
         Args: {
           p_details?: Json

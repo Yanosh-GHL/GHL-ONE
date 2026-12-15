@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient as createPlainClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/database.types";
-import { MAX_SAVED, clearSessionCookies, publicView, readVault, vaultEnabled, writeVault, type VaultEntry } from "@/lib/accountVault";
+import { MAX_SAVED, clearSessionCookies, publicView, readVault, vaultEnabled, writeVault, type SavedOrg, type VaultEntry } from "@/lib/accountVault";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
  * session the person already signed in to on this browser, and RLS judges every request after it.
  */
 
-type Current = { id: string; email: string; name: string; org: string | null };
+type Current = { id: string; email: string; name: string; org: string | null; orgs: SavedOrg[] };
 
 async function currentAccount() {
   const supabase = await createClient();
@@ -31,13 +31,23 @@ async function currentAccount() {
   const {
     data: { session },
   } = await supabase.auth.getSession();
-  const { data: p } = await supabase.from("profiles").select("full_name,email,org_id").eq("id", user.id).maybeSingle();
-  let org: string | null = null;
-  if (p?.org_id) {
+  const [{ data: p }, { data: ws }] = await Promise.all([
+    supabase.from("profiles").select("full_name,email,org_id").eq("id", user.id).maybeSingle(),
+    supabase.rpc("my_workspaces"),
+  ]);
+  // The companies this account belongs to (member mode only — Administrator Mode is never offered
+  // through a saved account, it always goes through the reason prompt).
+  type W = { org_id: string; name: string; tenant_code: string | null; accent_color: string | null; mode: string };
+  const list = (Array.isArray(ws) ? (ws as unknown as W[]) : []).filter((w) => w.mode === "member");
+  const orgs: SavedOrg[] = list.slice(0, 4).map((w) => ({ id: w.org_id, name: w.name.slice(0, 48), code: w.tenant_code, accent: w.accent_color }));
+  const home = list.find((w) => w.org_id === p?.org_id);
+  let org: string | null = home?.name ?? null;
+  if (!org && p?.org_id) {
     const { data: o } = await supabase.from("organizations").select("name").eq("id", p.org_id).maybeSingle();
     org = o?.name ?? null;
   }
-  const current: Current = { id: user.id, email: p?.email || user.email || "", name: p?.full_name || user.email || "Account", org };
+  if (p?.org_id && !orgs.some((o) => o.id === p.org_id) && org) orgs.unshift({ id: p.org_id, name: org, code: null, accent: null });
+  const current: Current = { id: user.id, email: p?.email || user.email || "", name: p?.full_name || user.email || "Account", org, orgs };
   return { supabase, user, current, refreshToken: session?.refresh_token ?? null };
 }
 
@@ -63,7 +73,7 @@ export async function GET() {
 
 export async function POST(req: Request) {
   if (!(await vaultEnabled())) return NextResponse.json({ ok: false, error: "Account switching is not configured on this server." }, { status: 400 });
-  let body: { action?: string; id?: string } = {};
+  let body: { action?: string; id?: string; org?: string } = {};
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -98,10 +108,22 @@ export async function POST(req: Request) {
     const rest = vault.filter((e) => e.id !== target.id && e.id !== current?.id);
     const keep: VaultEntry[] = current && refreshToken && current.id !== target.id ? [{ ...current, rt: refreshToken, saved: Date.now() }] : [];
     await writeVault([...keep, ...rest]);
+    // Land in the company that was picked, as the new account. set_active_workspace re-checks the
+    // membership; if it was removed meanwhile, the account's own company is used and we say so.
+    let warning: string | null = null;
+    const org = typeof body.org === "string" && /^[0-9a-f-]{36}$/i.test(body.org) ? body.org : null;
+    if (org) {
+      const { error: wsErr } = await supabase.rpc("set_active_workspace", { p_org: org });
+      if (wsErr) {
+        warning = "You no longer have access to that company with this account, so you are in its own company.";
+        await supabase.rpc("leave_admin_mode");
+      }
+    }
+    await supabase.rpc("log_account_switch", { p_from: current?.email || undefined });
     // The route guard's screen cache belongs to the account that left.
     const { cookies } = await import("next/headers");
     (await cookies()).delete("ghl_scr");
-    return NextResponse.json({ ok: true, redirect: "/" });
+    return NextResponse.json({ ok: true, redirect: "/", warning });
   }
 
   if (body.action === "remove") {

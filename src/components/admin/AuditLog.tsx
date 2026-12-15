@@ -10,11 +10,13 @@ import type { Json } from "@/lib/database.types";
 type Row = {
   id: number; action: string; entity_type: string; entity_id: string | null; summary: string | null; created_at: string;
   old_value: Json | null; new_value: Json | null; project_id: string | null; task_id: string | null;
+  /** Done by platform staff inside this company in Administrator Mode (stamped by the database, 0095). */
+  admin_mode?: boolean;
   actor: { id: string; full_name: string; avatar_url: string | null } | null;
 };
 
 const PAGE = 40;
-const ACTION_PREFIXES = ["task", "project", "approval", "file", "profile", "decision"];
+const ACTION_PREFIXES = ["task", "project", "approval", "file", "profile", "decision", "workspace", "account"];
 const ENTITY_TYPES = ["task", "project", "approval", "file", "profile", "decision", "meeting", "wiki"];
 
 function entityLink(r: Row) {
@@ -72,7 +74,7 @@ export function AuditLog() {
       // looked up separately for the people who still exist.
       let query = supabase
         .from("audit_logs")
-        .select("id,action,entity_type,entity_id,summary,created_at,old_value,new_value,project_id,task_id,actor_id,actor_label", { count: "exact" })
+        .select("id,action,entity_type,entity_id,summary,created_at,old_value,new_value,project_id,task_id,actor_id,actor_label,admin_mode", { count: "exact" })
         .order("created_at", { ascending: false })
         .range(page * PAGE, page * PAGE + PAGE - 1);
       if (action) query = query.like("action", `${action}.%`);
@@ -136,6 +138,7 @@ export function AuditLog() {
                   <button onClick={() => setOpen((o) => ({ ...o, [r.id]: !isOpen }))} className="w-full flex items-center gap-3 px-[var(--s3)] sm:px-[var(--s4)] py-2.5 text-left row-hover">
                     <span className="text-muted shrink-0">{isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
                     <span className={cn("pill shrink-0", actionTone(r.action))}>{r.action}</span>
+                    {r.admin_mode && <span className="pill tone-orange shrink-0" title="Done by platform staff in Administrator Mode">Admin mode</span>}
                     <span className="min-w-0 flex-1">
                       <span className="block text-sm truncate">{r.summary || <span className="text-muted">—</span>}</span>
                       <span className="block text-[11px] text-muted truncate">{humanize(r.entity_type)}{changed.length ? ` · ${changed.length} field${changed.length > 1 ? "s" : ""} changed` : ""}</span>

@@ -261,4 +261,6 @@ export type Workspace = {
   role: string | null;
   mode: "member" | "platform_admin";
   active: boolean;
+  /** Open Administrator Mode visit to this company, if any (0095): no reason needed until then. */
+  visit_ends_at?: string | null;
 };
