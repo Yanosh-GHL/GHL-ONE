@@ -106,7 +106,7 @@ export function AccountMenuSection({ currentId }: { currentId: string }) {
 
   return (
     <div className="border-t mt-1 pt-1">
-      {saved.length > 0 && <div className="px-2.5 pt-1 pb-0.5 text-[10px] uppercase tracking-wide text-muted">Switch account</div>}
+      <div className="px-2.5 pt-1 pb-0.5 text-[10px] uppercase tracking-wide text-muted">{saved.length > 0 ? "Switch account" : "Accounts"}</div>
       {saved.map((a) => (
         <div key={a.id} className="flex items-center gap-1 rounded-[var(--radius-sm)] hover:bg-[var(--neutral-bg)]">
           <button type="button" onClick={() => doSwitch(a.id)} disabled={!!busy} className="flex-1 min-w-0 flex items-center gap-2 text-left px-2.5 py-1.5" title={`Switch to ${a.email}`}>
