@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Archive, CalendarDays, ChevronRight, Pencil, Sparkles } from "lucide-react";
+import { Archive, ArchiveRestore, CalendarDays, ChevronRight, Pencil, Sparkles } from "lucide-react";
+import { NOT_SAVED_PERMISSION, saveErrorMessage } from "@/lib/saveErrors";
 import { createClient } from "@/lib/supabase/client";
 import { Button, Field, Input, Modal, Pill, Progress, Select, Tabs, TabPanel, Textarea, useToast } from "@/components/ui";
 import { PersonPicker, DepartmentPicker, PriorityPicker, ClassificationPicker } from "@/components/pickers";
@@ -84,6 +85,15 @@ export function ProjectRoom({ data }: { data: ProjectRoomData }) {
     router.push("/projects");
     router.refresh();
   }
+  /** Back to the active list. Same people as Archive (RLS: manager+, owner or creator). */
+  async function unarchive() {
+    // Read the row back: an RLS-refused UPDATE matches zero rows and returns no error.
+    const { data: row, error } = await createClient().from("projects").update({ archived: false }).eq("id", project.id).select("id").maybeSingle();
+    if (error) return toast.push(saveErrorMessage(error.message), "danger");
+    if (!row) return toast.push(NOT_SAVED_PERMISSION, "danger");
+    toast.push("Project restored to the active list", "success");
+    router.refresh();
+  }
 
   const pendingApprovals = data.approvals.filter((a) => a.status === "pending").length;
   const openRisks = data.risks.filter((r) => !r.resolved_at).length;
@@ -131,6 +141,7 @@ export function ProjectRoom({ data }: { data: ProjectRoomData }) {
             <BuddyQuickActions scope={{ projectId: project.id, path: `/projects/${project.id}` }} />
             {canEdit && <Button size="sm" variant="secondary" onClick={() => setEditOpen(true)}><Pencil size={14} /> Edit</Button>}
             {canEdit && !project.archived && <Button size="sm" variant="ghost" onClick={archive} title="Archive"><Archive size={14} /><span className="hidden sm:inline">Archive</span></Button>}
+            {canEdit && project.archived && <Button size="sm" variant="secondary" onClick={unarchive} title="Restore to the active list"><ArchiveRestore size={14} /><span className="hidden sm:inline">Unarchive</span></Button>}
           </div>
         </div>
         <div className="mt-4 flex items-center gap-3">
