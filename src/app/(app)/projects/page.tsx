@@ -9,7 +9,7 @@ import { summariseProjects } from "@/components/projects/summarise";
 
 export const metadata = { title: "Projects" };
 
-type Search = { view?: string; status?: string; department?: string; owner?: string; q?: string; archived?: string };
+type Search = { view?: string; status?: string; department?: string; owner?: string; q?: string };
 
 export default async function ProjectsPage({ searchParams }: { searchParams: Promise<Search> }) {
   const sp = await searchParams;
@@ -22,7 +22,6 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
   const { data: projects } = await supabase
     .from("projects")
     .select("id,name,description,status,priority,classification,department_id,owner_id,due_date,start_date,client_name,tags,archived,updated_at")
-    .eq("archived", sp.archived === "1")
     .order("updated_at", { ascending: false });
   await sessionCheck; // redirects if the account may not use the app
   const ids = (projects || []).map((p) => p.id);
@@ -44,7 +43,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         subtitle={`${list.filter((p) => p.status !== "completed" && p.status !== "cancelled").length} active · ${list.length} total`}
         actions={<Link href="/projects/new" className="btn btn-primary btn-sm"><Plus size={15} /> New project</Link>}
       />
-      <ProjectsList projects={list} initial={{ view: sp.view === "table" ? "table" : "cards", status: sp.status, department: sp.department, owner: sp.owner, q: sp.q, archived: sp.archived === "1" }} />
+      <ProjectsList projects={list} initial={{ view: sp.view === "table" ? "table" : "cards", status: sp.status, department: sp.department, owner: sp.owner, q: sp.q }} />
     </div>
   );
 }
