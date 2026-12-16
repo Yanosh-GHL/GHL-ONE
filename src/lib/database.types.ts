@@ -15085,6 +15085,10 @@ export type Database = {
       platform_person_access: { Args: { p_email: string }; Returns: Json }
       platform_registrations: { Args: never; Returns: Json }
       platform_role: { Args: { p_user?: string }; Returns: string }
+      platform_save_company_departments: {
+        Args: { p_departments: Json; p_org: string; p_reason?: string }
+        Returns: Json
+      }
       platform_self_test: { Args: never; Returns: Json }
       platform_set_membership: {
         Args: {

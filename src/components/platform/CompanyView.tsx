@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Activity, ArrowLeft, BadgeCheck, Building2, CheckCircle2, ChevronRight, Circle, Crown, ExternalLink, KeyRound, ListChecks, LogIn,
-  ScrollText, Settings2, ShieldAlert, ShieldCheck, Sliders, TriangleAlert, Users, MailPlus, UserCog, Copy, X,
+  Pencil, ScrollText, Settings2, ShieldAlert, ShieldCheck, Sliders, TriangleAlert, Users, MailPlus, UserCog, Copy, X,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar, Button, Card, EmptyState, Field, Input, Modal, Pill, Progress, Select, Tabs, Textarea, useCanAutoFocus, useToast } from "@/components/ui";
@@ -104,6 +104,11 @@ export function CompanyView({ detail, platformRole, created }: { detail: Company
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          {canStatus && (
+            <Link href={`/platform/${c.id}/edit`} className="btn btn-primary">
+              <Pencil size={15} /> Edit company
+            </Link>
+          )}
           <Button variant="secondary" loading={entering} onClick={enterWorkspace}>
             <LogIn size={15} /> Enter workspace
           </Button>

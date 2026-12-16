@@ -1,20 +1,31 @@
 "use client";
 
 import * as React from "react";
-import { CheckCircle2, RefreshCw, ShieldCheck, ShieldX, TriangleAlert } from "lucide-react";
+import { CheckCircle2, CircleDashed, RefreshCw, ShieldCheck, ShieldX, TriangleAlert } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button, Card, Pill, Select, Spinner } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { rpcError } from "./lib";
 
+/* Every list is optional: the database report has not sent `child_tables_no_org` since 0050, and
+   reading .length of a missing list crashed the whole page (Command Center → Isolation and every
+   company's Security tab). A missing list is shown as "Not measured" — never as 0, which would make a
+   check that did not run look like a clean result. */
 type Report = {
   tables: number;
-  rls_disabled: string[];
-  no_policies: string[];
-  org_column_but_unscoped: string[];
-  child_tables_no_org: string[];
+  rls_disabled?: string[];
+  no_policies?: string[];
+  org_column_but_unscoped?: string[];
+  child_tables_no_org?: string[];
   checked_at: string;
 };
+type ListKey = "rls_disabled" | "no_policies" | "org_column_but_unscoped" | "child_tables_no_org";
+
+/** The list for one check, or null when the report did not measure it. */
+function listOf(report: Report, key: ListKey): string[] | null {
+  const v = report[key];
+  return Array.isArray(v) ? v : null;
+}
 
 type Probe = {
   caller_org?: string;
@@ -24,7 +35,7 @@ type Probe = {
   skipped?: string;
 };
 
-const GROUPS: { key: keyof Report; label: string; hint: string; severity: "danger" | "warn" }[] = [
+const GROUPS: { key: ListKey; label: string; hint: string; severity: "danger" | "warn" }[] = [
   { key: "rls_disabled", label: "Tables with row-level security switched off", hint: "Anyone signed in could read every company's rows in these tables.", severity: "danger" },
   { key: "no_policies", label: "Tables with security on but no policy", hint: "Nobody can read them — usually a mistake rather than a leak.", severity: "warn" },
   { key: "org_column_but_unscoped", label: "Tables that carry org_id but do not filter on it", hint: "The column exists but no policy uses current_org(): a second company would see the first one's rows.", severity: "danger" },
@@ -93,8 +104,10 @@ export function IsolationReport({ companies, className }: { companies?: { org_id
     setProbe(data as unknown as Probe);
   }
 
-  const problems = report ? GROUPS.filter((g) => g.severity === "danger" && (report[g.key] as string[]).length > 0) : [];
-  const clean = report && problems.length === 0;
+  const problems = report ? GROUPS.filter((g) => g.severity === "danger" && (listOf(report, g.key)?.length ?? 0) > 0) : [];
+  // "Clean" is only claimed when every danger check actually ran.
+  const unmeasuredDanger = report ? GROUPS.some((g) => g.severity === "danger" && listOf(report, g.key) === null) : false;
+  const clean = report && problems.length === 0 && !unmeasuredDanger;
 
   return (
     <div className={cn("space-y-[var(--s3)]", className)}>
@@ -117,7 +130,7 @@ export function IsolationReport({ companies, className }: { companies?: { org_id
                 </>
               ) : (
                 <>
-                  <TriangleAlert size={20} className="text-danger" /> {problems.reduce((a, g) => a + (report![g.key] as string[]).length, 0)} tables need attention
+                  <TriangleAlert size={20} className="text-danger" /> {problems.length > 0 ? `${problems.reduce((a, g) => a + (listOf(report!, g.key)?.length ?? 0), 0)} tables need attention` : "Some checks could not be measured"}
                 </>
               )}
             </div>
@@ -126,7 +139,9 @@ export function IsolationReport({ companies, className }: { companies?: { org_id
                 ? error
                 : clean
                   ? `Every one of the ${report?.tables} tables in the database either filters by company or is a deliberate platform-wide table. A second company cannot see the first one's rows.`
-                  : report
+                  : report && problems.length === 0
+                    ? "No problems were found in the checks that ran, but at least one security check returned no result. Treat this as unverified."
+                    : report
                     ? "Each table below either has row-level security switched off, or carries a company column that no policy actually filters on. Fix these before another company is created."
                     : ""}
             </p>
@@ -139,7 +154,19 @@ export function IsolationReport({ companies, className }: { companies?: { org_id
         {report && (
           <div className="mt-[var(--s4)] space-y-[var(--s3)]">
             {GROUPS.map((g) => {
-              const list = report[g.key] as string[];
+              const list = listOf(report, g.key);
+              if (list === null) {
+                return (
+                  <div key={g.key} className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <CircleDashed size={14} className="text-muted shrink-0" />
+                      <span className="text-sm font-medium">{g.label}</span>
+                      <Pill tone="tone-neutral">Not measured</Pill>
+                    </div>
+                    <div className="text-[11px] text-muted mt-0.5 ml-[22px]">The database report does not include this check, so it is not counted either way.</div>
+                  </div>
+                );
+              }
               return (
                 <div key={g.key} className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
