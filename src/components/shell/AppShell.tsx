@@ -27,7 +27,7 @@ import { BreakGlassBanner } from "@/components/platform/BreakGlassDialog";
 import { PushRegistrar } from "@/components/notifications/PushOptIn";
 import { NotificationToaster } from "@/components/notifications/NotificationToaster";
 import { InstallAppMenuItem, InstallPrompt } from "@/components/shell/InstallApp";
-import { AccountMenuSection, AccountSwitchWatcher } from "@/components/shell/AccountSwitcher";
+import { AccountMenuSection, AccountSwitchWatcher, RemoveAccountConfirm } from "@/components/shell/AccountSwitcher";
 import { AttendanceNudges } from "@/components/attendance/AttendanceNudges";
 import { LiveDataProvider } from "@/components/providers/LiveDataProvider";
 
@@ -536,6 +536,7 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
                 <MenuItem icon={<LogOut size={14} />} onClick={() => (window.location.href = "/auth/signout")} danger>Sign out</MenuItem>
               </Menu>
               <AccountSwitchWatcher />
+              <RemoveAccountConfirm />
             </div>
           </header>
 

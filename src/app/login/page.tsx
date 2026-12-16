@@ -8,7 +8,7 @@ import { MailCheck } from "lucide-react";
 import { Button, Field, Input, PasswordInput } from "@/components/ui";
 import { authErrorMessage, authErrorFromUrl } from "@/lib/authErrors";
 import { SignupForm } from "@/components/auth/SignupForm";
-import { SavedAccountsOnLogin } from "@/components/shell/AccountSwitcher";
+import { DUPLICATE_ACCOUNT_MESSAGE, SavedAccountsOnLogin, useSavedAccounts } from "@/components/shell/AccountSwitcher";
 import { Suspense } from "react";
 
 function LoginInner() {
@@ -38,6 +38,11 @@ function LoginInner() {
   */
   const [err, setErr] = React.useState<string | null>(() => authErrorFromUrl(params));
   const [loading, setLoading] = React.useState(false);
+  // Accounts already saved on this browser. Signing in to one of them again by password would open
+  // a second session for the same account, so it is refused here and the existing entry offered.
+  // (The server catches every other route in — reset or confirmation links — see /api/accounts.)
+  const { state: savedAccounts } = useSavedAccounts(mode === "signin");
+  const [duplicateId, setDuplicateId] = React.useState<string | null>(null);
   /*
     Signing up used to leave the whole registration form on screen with a one-line "check your
     email" note tucked underneath it, so it read as if nothing had happened. The confirmation is
@@ -58,6 +63,14 @@ function LoginInner() {
       return;
     }
     if (mode === "signin") {
+      const typed = email.trim().toLowerCase();
+      const already = savedAccounts?.enabled ? savedAccounts.saved.find((a) => a.email.trim().toLowerCase() === typed) : undefined;
+      if (already) {
+        setLoading(false);
+        setDuplicateId(already.id);
+        return setErr(`${DUPLICATE_ACCOUNT_MESSAGE} Choose it from the list above to continue.`);
+      }
+      setDuplicateId(null);
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       setLoading(false);
       if (error) return setErr(authErrorMessage(error.message, { email }));
@@ -139,7 +152,7 @@ function LoginInner() {
             />
           ) : (
           <>
-          {mode === "signin" && <SavedAccountsOnLogin adding={params.get("add") === "1"} />}
+          {mode === "signin" && <SavedAccountsOnLogin adding={params.get("add") === "1"} accounts={savedAccounts} highlight={duplicateId} />}
           <form onSubmit={submit} className="space-y-3">
             <Field label="Work email">
               <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="you@company.com" autoComplete="email" />

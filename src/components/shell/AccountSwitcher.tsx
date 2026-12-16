@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Loader2, LogOut, UserPlus, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { Avatar } from "@/components/ui";
+import { Avatar, Button, Modal } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import { SwitchingOverlay, hideSwitching, isSwitching, showSwitching } from "@/components/shell/SwitchingOverlay";
 
@@ -15,17 +15,20 @@ import { SwitchingOverlay, hideSwitching, isSwitching, showSwitching } from "@/c
 
 export type SavedOrg = { id: string; name: string; code: string | null; accent: string | null; logo?: string | null };
 export type SavedAccount = { id: string; email: string; name: string; org: string | null; saved: number; orgs: SavedOrg[] };
-type AccountsState = { enabled: boolean; saved: SavedAccount[]; max: number };
+export type AccountsState = { enabled: boolean; saved: SavedAccount[]; max: number };
 
 const SWITCHED_KEY = "ghl.account.switched";
+/** Fired in this tab when the saved list changes without a reload (an account removed). */
+const ACCOUNTS_CHANGED = "ghl:accounts-changed";
 /** A message to show after the reload that a switch causes (e.g. access to the chosen company was removed). */
 export const SWITCH_NOTE_KEY = "ghl.account.note";
 
-async function post(body: Record<string, unknown>): Promise<{ ok: boolean; error?: string; redirect?: string; warning?: string | null }> {
+type PostResult = { ok: boolean; error?: string; redirect?: string; warning?: string | null; duplicate?: boolean };
+async function post(body: Record<string, unknown>): Promise<PostResult> {
   try {
     const res = await fetch("/api/accounts", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const j = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; redirect?: string; warning?: string | null };
-    return { ok: !!j.ok, error: j.error || (res.ok ? undefined : `Request failed (${res.status})`), redirect: j.redirect, warning: j.warning };
+    const j = (await res.json().catch(() => ({}))) as Omit<PostResult, "ok"> & { ok?: boolean };
+    return { ok: !!j.ok, error: j.error || (res.ok ? undefined : `Request failed (${res.status})`), redirect: j.redirect, warning: j.warning, duplicate: !!j.duplicate };
   } catch {
     return { ok: false, error: "Could not reach the server. Check your connection." };
   }
@@ -49,6 +52,12 @@ export function useSavedAccounts(load = true) {
       .catch(() => {});
     return () => { alive = false; };
   }, [load, round]);
+  React.useEffect(() => {
+    if (!load) return;
+    const on = () => setRound((r) => r + 1);
+    window.addEventListener(ACCOUNTS_CHANGED, on);
+    return () => window.removeEventListener(ACCOUNTS_CHANGED, on);
+  }, [load]);
   return { state, reload: () => setRound((r) => r + 1) };
 }
 
@@ -86,17 +95,118 @@ export async function addAccount(): Promise<string | null> {
 
 export async function removeSavedAccount(id: string): Promise<string | null> {
   const r = await post({ action: "remove", id });
+  // The company selector and the avatar menu both list saved accounts: let them re-read.
+  if (r.ok) window.dispatchEvent(new Event(ACCOUNTS_CHANGED));
   return r.ok ? null : r.error || "Could not remove the account.";
 }
 
-/** Another tab switched account: this tab is showing the previous one, so reload it. */
+export const DUPLICATE_ACCOUNT_MESSAGE = "This account has already been added.";
+
+/**
+ * Two jobs, both once per full page load:
+ *  - Another tab switched account: this tab is showing the previous one, so reload it.
+ *  - Duplicate sign-in: this account is signed in AND already saved on this browser (signed in again
+ *    by password, a reset link or a confirmation link instead of picking it from the list). The
+ *    server keeps the session that was saved first and ends the new one, so the same account never
+ *    holds two sessions here. Mounted outside the avatar menu, so it runs on every page.
+ */
 export function AccountSwitchWatcher() {
   React.useEffect(() => {
     const onStorage = (e: StorageEvent) => { if (e.key === SWITCHED_KEY) window.location.reload(); };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
+  React.useEffect(() => {
+    let alive = true;
+    void (async () => {
+      const j = (await fetch("/api/accounts?check=1", { credentials: "include" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null)) as { duplicate?: boolean } | null;
+      if (!alive || !j?.duplicate || isSwitching()) return;
+      showSwitching("Switching account…");
+      // The page must not refresh the session that is about to be ended.
+      try { await createClient().auth.stopAutoRefresh(); } catch { /* ignore */ }
+      const r = await post({ action: "reconcile" });
+      if (r.ok && r.duplicate) {
+        try { window.sessionStorage.setItem(SWITCH_NOTE_KEY, `${DUPLICATE_ACCOUNT_MESSAGE} You are using the sign-in that was already saved on this browser.`); } catch { /* private mode */ }
+        goAfterChange(r.redirect);
+        return;
+      }
+      try { await createClient().auth.startAutoRefresh(); } catch { /* ignore */ }
+      hideSwitching();
+    })();
+    return () => { alive = false; };
+  }, []);
   return null;
+}
+
+/*
+  Remove-account confirmation. The avatar menu closes on any click inside it and is unmounted when
+  closed, so a dialog owned by the menu would vanish the moment it opened. The request goes through
+  this tiny store and the dialog is mounted beside the menu, outside it (AppShell).
+*/
+let pendingRemove: SavedAccount | null = null;
+const removeListeners = new Set<() => void>();
+function setPendingRemove(a: SavedAccount | null) {
+  pendingRemove = a;
+  removeListeners.forEach((l) => l());
+}
+function subscribeRemove(l: () => void) {
+  removeListeners.add(l);
+  return () => { removeListeners.delete(l); };
+}
+
+/** "Are you sure you want to remove this account?" — Cancel / Remove account. */
+export function RemoveAccountConfirm() {
+  const account = React.useSyncExternalStore(subscribeRemove, () => pendingRemove, () => null);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const close = React.useCallback(() => {
+    if (busy) return;
+    setError(null);
+    setPendingRemove(null);
+  }, [busy]);
+  async function confirm() {
+    if (!account) return;
+    setBusy(true); setError(null);
+    // Ends only THIS saved account's session; the account in use and every other saved account
+    // are untouched (see the "remove" action in /api/accounts).
+    const err = await removeSavedAccount(account.id);
+    setBusy(false);
+    if (err) { setError(err); return; }
+    setPendingRemove(null);
+  }
+  return (
+    <Modal
+      open={!!account}
+      onClose={close}
+      width={420}
+      title="Remove account"
+      footer={
+        <>
+          <Button variant="ghost" onClick={close} disabled={busy}>Cancel</Button>
+          <Button variant="danger" loading={busy} onClick={confirm}>Remove account</Button>
+        </>
+      }
+    >
+      {account && (
+        <div className="space-y-3">
+          <p className="text-sm">Are you sure you want to remove this account?</p>
+          <div className="flex items-center gap-2 rounded-[var(--radius-sm)] border px-2.5 py-2">
+            <Avatar name={account.name} size={28} />
+            <span className="min-w-0">
+              <span className="block text-sm font-medium truncate">{account.name}</span>
+              <span className="block text-[11px] text-muted truncate">{account.email}{account.org ? ` · ${account.org}` : ""}</span>
+            </span>
+          </div>
+          <p className="text-xs text-muted">
+            It is signed out and forgotten on this browser only. The account you are using now, and any other saved accounts, stay signed in. You can add it again later with its password.
+          </p>
+          {error && <div role="alert" className="text-xs text-danger">{error}</div>}
+        </div>
+      )}
+    </Modal>
+  );
 }
 
 /** The accounts block inside the avatar menu. Renders nothing when switching is not configured. */
@@ -111,13 +221,6 @@ export function AccountMenuSection({ currentId }: { currentId: string }) {
     setBusy(id); setError(null);
     const err = await switchToAccount(id);
     if (err) { setError(err); setBusy(null); reload(); }
-  }
-  async function remove(a: SavedAccount) {
-    setBusy("rm:" + a.id); setError(null);
-    const err = await removeSavedAccount(a.id);
-    setBusy(null);
-    if (err) setError(err);
-    reload();
   }
   async function add() {
     setBusy("add"); setError(null);
@@ -144,8 +247,8 @@ export function AccountMenuSection({ currentId }: { currentId: string }) {
               <span className="block text-[10px] text-muted truncate">{a.email}{a.org ? ` · ${a.org}` : ""}</span>
             </span>
           </button>
-          <button type="button" onClick={() => remove(a)} disabled={!!busy} className="p-1.5 mr-1 text-muted hover:text-[var(--fg)] rounded" aria-label={`Remove ${a.email} from this browser`} title="Remove from this browser">
-            {busy === "rm:" + a.id ? <Loader2 size={12} className="animate-spin" /> : <X size={12} />}
+          <button type="button" onClick={() => setPendingRemove(a)} disabled={!!busy} className="p-1.5 mr-1 text-muted hover:text-[var(--fg)] rounded" aria-label={`Remove ${a.email} from this browser`} title="Remove from this browser">
+            <X size={12} />
           </button>
         </div>
       ))}
@@ -167,8 +270,19 @@ export function AccountMenuSection({ currentId }: { currentId: string }) {
 }
 
 /** On the sign-in page: "Continue as …" for accounts saved on this browser, and the add-account banner. */
-export function SavedAccountsOnLogin({ adding }: { adding: boolean }) {
-  const { state } = useSavedAccounts();
+export function SavedAccountsOnLogin({
+  adding,
+  accounts,
+  highlight,
+}: {
+  adding: boolean;
+  /** The sign-in page's own copy of the saved accounts (it needs them for the duplicate check). */
+  accounts?: AccountsState | null;
+  /** A saved account the person just tried to sign in to again: marked "Already added". */
+  highlight?: string | null;
+}) {
+  const own = useSavedAccounts(accounts === undefined);
+  const state = accounts === undefined ? own.state : accounts;
   const [busy, setBusy] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const saved = state?.enabled ? state.saved : [];
@@ -196,12 +310,13 @@ export function SavedAccountsOnLogin({ adding }: { adding: boolean }) {
           <div className="text-[11px] text-muted mb-1">{adding ? "Or continue as" : "Continue as"}</div>
           <div className="space-y-1">
             {saved.map((a) => (
-              <button key={a.id} type="button" onClick={() => go(a.id)} disabled={!!busy} className="w-full flex items-center gap-2 text-left rounded-[var(--radius-sm)] border px-2.5 py-1.5 hover:bg-[var(--neutral-bg)]">
+              <button key={a.id} type="button" onClick={() => go(a.id)} disabled={!!busy} className={cn("w-full flex items-center gap-2 text-left rounded-[var(--radius-sm)] border px-2.5 py-1.5 hover:bg-[var(--neutral-bg)]", highlight === a.id && "ring-2 ring-[var(--brand-2)]")}>
                 {busy === a.id ? <Loader2 size={16} className="animate-spin text-muted" /> : <Avatar name={a.name} size={24} />}
-                <span className="min-w-0">
+                <span className="min-w-0 flex-1">
                   <span className="block text-sm truncate">{a.name}</span>
                   <span className="block text-[11px] text-muted truncate">{a.email}{a.org ? ` · ${a.org}` : ""}</span>
                 </span>
+                {highlight === a.id && <span className="pill tone-info shrink-0">Already added</span>}
               </button>
             ))}
           </div>
