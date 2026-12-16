@@ -275,7 +275,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
                     .filter((o) => match(o.name, o.code, a.email))
                     .map((o) => (
                       <Row key={a.id + o.id} onClick={() => viaAccount(a.id, o.id)} busy={busy === a.id + o.id} disabled={!!busy} title={`Switch to ${a.email} in ${o.name}`}>
-                        <CompanyBadge name={o.name} logoUrl={null} accent={o.accent} size="md" />
+                        <CompanyBadge name={o.name} logoUrl={o.logo ?? null} accent={o.accent} size="md" />
                         <RowText name={o.name} sub={`as ${a.name}`} />
                       </Row>
                     ))

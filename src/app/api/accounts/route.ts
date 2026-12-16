@@ -37,16 +37,21 @@ async function currentAccount() {
   ]);
   // The companies this account belongs to (member mode only — Administrator Mode is never offered
   // through a saved account, it always goes through the reason prompt).
-  type W = { org_id: string; name: string; tenant_code: string | null; accent_color: string | null; mode: string };
+  type W = { org_id: string; name: string; tenant_code: string | null; accent_color: string | null; logo_url: string | null; mode: string };
   const list = (Array.isArray(ws) ? (ws as unknown as W[]) : []).filter((w) => w.mode === "member");
-  const orgs: SavedOrg[] = list.slice(0, 4).map((w) => ({ id: w.org_id, name: w.name.slice(0, 48), code: w.tenant_code, accent: w.accent_color }));
+  // The logo is kept so the switcher can show it while another account is signed in (that account
+  // cannot read this company's row). A very long URL is dropped to keep the vault cookie small.
+  const logoOf = (u: string | null | undefined) => (u && u.length <= 300 ? u : null);
+  const orgs: SavedOrg[] = list.slice(0, 4).map((w) => ({ id: w.org_id, name: w.name.slice(0, 48), code: w.tenant_code, accent: w.accent_color, logo: logoOf(w.logo_url) }));
   const home = list.find((w) => w.org_id === p?.org_id);
   let org: string | null = home?.name ?? null;
+  let homeLogo: string | null = null;
   if (!org && p?.org_id) {
-    const { data: o } = await supabase.from("organizations").select("name").eq("id", p.org_id).maybeSingle();
+    const { data: o } = await supabase.from("organizations").select("name,logo_url").eq("id", p.org_id).maybeSingle();
     org = o?.name ?? null;
+    homeLogo = logoOf(o?.logo_url);
   }
-  if (p?.org_id && !orgs.some((o) => o.id === p.org_id) && org) orgs.unshift({ id: p.org_id, name: org, code: null, accent: null });
+  if (p?.org_id && !orgs.some((o) => o.id === p.org_id) && org) orgs.unshift({ id: p.org_id, name: org, code: null, accent: null, logo: homeLogo });
   const current: Current = { id: user.id, email: p?.email || user.email || "", name: p?.full_name || user.email || "Account", org, orgs };
   return { supabase, user, current, refreshToken: session?.refresh_token ?? null };
 }

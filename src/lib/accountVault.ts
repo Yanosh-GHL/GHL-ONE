@@ -37,7 +37,8 @@ export type VaultEntry = {
    *  entering one is re-checked by set_active_workspace as that account. */
   orgs?: SavedOrg[];
 };
-export type SavedOrg = { id: string; name: string; code: string | null; accent: string | null };
+/** `logo` is optional: entries saved before it existed have none until that account is used again. */
+export type SavedOrg = { id: string; name: string; code: string | null; accent: string | null; logo?: string | null };
 export type SavedAccount = Omit<VaultEntry, "rt">;
 
 const enc = new TextEncoder();

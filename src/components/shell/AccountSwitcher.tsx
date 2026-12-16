@@ -13,7 +13,7 @@ import { SwitchingOverlay, hideSwitching, isSwitching, showSwitching } from "@/c
  * account (data, permissions, company, realtime channels) survives the switch.
  */
 
-export type SavedOrg = { id: string; name: string; code: string | null; accent: string | null };
+export type SavedOrg = { id: string; name: string; code: string | null; accent: string | null; logo?: string | null };
 export type SavedAccount = { id: string; email: string; name: string; org: string | null; saved: number; orgs: SavedOrg[] };
 type AccountsState = { enabled: boolean; saved: SavedAccount[]; max: number };
 
