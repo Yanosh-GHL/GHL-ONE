@@ -342,6 +342,17 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
         <button className="ml-auto lg:hidden btn btn-ghost btn-sm btn-icon" onClick={() => setMobileOpen(false)} aria-label="Close menu">
           <X size={16} />
         </button>
+        {/* Desktop: hide the rail from inside it. Once hidden, "Show sidebar" is in the top bar —
+            the only place left to reach it. (The mobile drawer keeps its own close button above.) */}
+        <button
+          className="ml-auto hidden lg:inline-flex btn btn-ghost btn-sm btn-icon shrink-0"
+          onClick={toggleCollapsed}
+          aria-label="Hide sidebar"
+          aria-expanded
+          title="Hide sidebar"
+        >
+          <PanelLeftClose size={18} />
+        </button>
       </div>
       <div className="flex-1 overflow-y-auto px-2 pb-3 space-y-4">
         {sections.map((s, i) => {
@@ -416,15 +427,18 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
             <button className="lg:hidden btn btn-ghost btn-sm btn-icon shrink-0" onClick={() => setMobileOpen(true)} aria-label="Open menu">
               <MenuIcon size={18} />
             </button>
-            <button
-              className="hidden lg:inline-flex btn btn-ghost btn-sm btn-icon shrink-0"
-              onClick={toggleCollapsed}
-              aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
-              aria-expanded={!collapsed}
-              title={collapsed ? "Show sidebar" : "Hide sidebar"}
-            >
-              {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-            </button>
+            {/* Only while the rail is hidden; when it is open, its own "Hide sidebar" button is in it. */}
+            {collapsed && (
+              <button
+                className="hidden lg:inline-flex btn btn-ghost btn-sm btn-icon shrink-0"
+                onClick={toggleCollapsed}
+                aria-label="Show sidebar"
+                aria-expanded={false}
+                title="Show sidebar"
+              >
+                <PanelLeftOpen size={18} />
+              </button>
+            )}
             {/* One light for "anything, anywhere". The per-item dots in the rail say where. */}
             <span className="hidden sm:contents"><ActivityLamp /></span>
             {/* Which company am I in? Always visible, and coloured when you are here as platform staff. */}
