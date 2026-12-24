@@ -10,7 +10,7 @@ import { fmtDays, leaveStatusLabel, leaveWithdrawn, type Balance, type LeaveRow,
 
 export type Overlap = { name: string; from: string; to: string; pending: boolean };
 
-type HandoverJson = { backup_user_id?: string; notes?: string; items?: unknown[] } | null;
+type HandoverJson = { backup_user_id?: string; notes?: string; items?: { title?: string }[] } | null;
 
 const dayNum = (d: string) => { const [y, m, dd] = d.split("-").map(Number); return Date.UTC(y, m - 1, dd) / 86400000; };
 
@@ -141,12 +141,20 @@ export function LeaveRequestCard({ leave, type, balance, overlaps, compact, stag
 
       {finalNote && <div className="text-xs text-muted">Note: “{finalNote}”</div>}
 
-      {!compact && (backup || handoverCount > 0 || handover?.notes) && (
-        <div className="text-xs">
-          <span className="text-muted">Handover</span>{" "}
-          {backup ? <>to <b>{backup.full_name}</b></> : null}
-          {handoverCount > 0 ? <> · {handoverCount} task{handoverCount === 1 ? "" : "s"}</> : null}
-          {handover?.notes ? <span className="text-muted"> — {handover.notes}</span> : null}
+      {/* Shown on decided cards too: HR reads the handover after the manager approves. */}
+      {(backup || handoverCount > 0 || handover?.notes) && (
+        <div className="text-xs rounded-[var(--radius-sm)] border px-3 py-2 space-y-1">
+          <div>
+            <span className="eyebrow mr-1.5">Handover</span>
+            {backup ? <>to <b>{backup.full_name}</b></> : null}
+            {handoverCount > 0 ? <> · {handoverCount} task{handoverCount === 1 ? "" : "s"}</> : null}
+            {handover?.notes ? <span className="text-muted"> — {handover.notes}</span> : null}
+          </div>
+          {handoverCount > 0 && (
+            <ul className="list-disc pl-4 text-2">
+              {handover!.items!.map((it, i) => <li key={i}>{it.title || "Task"}</li>)}
+            </ul>
+          )}
         </div>
       )}
       {!compact && overlaps && overlaps.length > 0 && (
