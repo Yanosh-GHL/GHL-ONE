@@ -82,6 +82,7 @@ function ApplyLeaveForm({ types, balances, tasks, onClose, onDone }: { types: Le
     <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_280px] gap-[var(--s4)]">
       <div className="space-y-3 min-w-0">
         <Field label="Leave type">
+          {types.length === 0 && <div className="text-xs text-danger mb-1">No leave types are set up for your company yet, so leave cannot be requested. Ask HR or an administrator to add them in Admin → HR.</div>}
           <Select value={typeId} onChange={(e) => setTypeId(e.target.value)}>
             {types.map((t) => {
               const b = balances.find((x) => x.leave_type_id === t.id);

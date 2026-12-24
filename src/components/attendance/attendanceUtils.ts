@@ -58,6 +58,18 @@ export function absenceText(reason: string | null | undefined, note: string | nu
   return `${ABSENCE_REASON_LABEL[reason] || reason}${note ? ` — ${note}` : ""}`;
 }
 
+/* ------------------------------------------------------------ leaving early (0098) */
+export type EarlyKind = "short" | "half_day";
+export type EarlyReason = "medical" | "family" | "personal" | "official" | "other";
+export const EARLY_REASONS: { key: EarlyReason; label: string; hint: string }[] = [
+  { key: "medical", label: "Medical", hint: "Not well, or an appointment" },
+  { key: "family", label: "Family emergency", hint: "Something at home needs you" },
+  { key: "personal", label: "Personal", hint: "A personal errand" },
+  { key: "official", label: "Official work outside", hint: "Work-related, away from the office" },
+  { key: "other", label: "Other", hint: "Add a short note" },
+];
+export const EARLY_REASON_LABEL: Record<string, string> = Object.fromEntries(EARLY_REASONS.map((r) => [r.key, r.label]));
+
 /* --------------------------------------------------------------- IST time */
 const IST = "Asia/Kolkata";
 const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit" });

@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button, Card, CardHeader, Modal, Pill, Skeleton, Textarea, useToast } from "@/components/ui";
 import { cn, type Tables } from "@/lib/utils";
 import { useClock, type TodayAbsence } from "./useClock";
-import { ABSENCE_REASONS, absenceText, fmtMinutes, istTime, MODES, MODE_LABEL, SHARE_LOCATION_KEY, type AbsenceReason, type ClockKind, type ClockMode, type ClockSnapshot } from "./attendanceUtils";
+import { ABSENCE_REASONS, absenceText, fmtMinutes, istTime, MODES, MODE_LABEL, SHARE_LOCATION_KEY, type AbsenceReason, EARLY_REASONS, type EarlyKind, type EarlyReason, type ClockKind, type ClockMode, type ClockSnapshot } from "./attendanceUtils";
 
 /* ------------------------------------------------------------ helpers */
 function phaseLabel(s: ClockSnapshot) {
@@ -219,6 +219,63 @@ function AbsenceState({ absence, busy, onChange, onUndo, onClockIn, compact }: {
   );
 }
 
+/* ------------------------------------------------------- leave-early modal */
+/** "I have to leave" after clocking in. Clocks out now, records why, and — for a half day — raises a
+ *  half-day leave request. Enforced by `leave_early` (0098). */
+export function LeaveEarlyModal({ open, onClose, onSubmit, busy }: { open: boolean; onClose: () => void; onSubmit: (kind: EarlyKind, reason: EarlyReason, note: string) => Promise<void>; busy: boolean }) {
+  return (
+    <Modal open={open} onClose={onClose} title={<span className="inline-flex items-center gap-2"><LogOut size={15} className="text-muted" /> Leave early</span>} width={480}>
+      {open && <LeaveEarlyForm onClose={onClose} onSubmit={onSubmit} busy={busy} />}
+    </Modal>
+  );
+}
+
+function LeaveEarlyForm({ onClose, onSubmit, busy }: { onClose: () => void; onSubmit: (kind: EarlyKind, reason: EarlyReason, note: string) => Promise<void>; busy: boolean }) {
+  const [kind, setKind] = React.useState<EarlyKind>("short");
+  const [reason, setReason] = React.useState<EarlyReason>("personal");
+  const [note, setNote] = React.useState("");
+  const needsNote = reason === "other";
+  const KINDS: { key: EarlyKind; label: string; hint: string }[] = [
+    { key: "short", label: "Short leave", hint: "Back tomorrow. No leave balance used; your manager is told." },
+    { key: "half_day", label: "Half-day leave", hint: "Takes 0.5 day of leave. Your manager approves it." },
+  ];
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (needsNote && !note.trim()) return; onSubmit(kind, reason, note); }} className="space-y-[var(--s3)]">
+      <div className="text-xs text-muted leading-snug">You will be clocked out <b>right now</b>, and that time is recorded as when you left.</div>
+      <div>
+        <div className="label">What kind of leave?</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {KINDS.map((k) => (
+            <button key={k.key} type="button" onClick={() => setKind(k.key)} aria-pressed={kind === k.key} className={cn("text-left rounded-[var(--radius-sm)] border p-2.5 transition-colors", kind === k.key ? "border-[var(--brand)] bg-[var(--info-bg)]" : "hover:border-[var(--line-strong)]")}>
+              <div className="flex items-center gap-1.5 text-sm font-medium">{kind === k.key && <Check size={13} className="text-[var(--brand-2)]" />}{k.label}</div>
+              <div className="text-[11px] text-muted mt-0.5 leading-snug">{k.hint}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div>
+        <div className="label">Why are you leaving?</div>
+        <div className="grid grid-cols-2 gap-2">
+          {EARLY_REASONS.map((r) => (
+            <button key={r.key} type="button" onClick={() => setReason(r.key)} aria-pressed={reason === r.key} className={cn("text-left rounded-[var(--radius-sm)] border p-2.5 transition-colors", reason === r.key ? "border-[var(--brand)] bg-[var(--info-bg)]" : "hover:border-[var(--line-strong)]")}>
+              <div className="flex items-center gap-1.5 text-sm font-medium">{reason === r.key && <Check size={13} className="text-[var(--brand-2)]" />}{r.label}</div>
+              <div className="text-[11px] text-muted mt-0.5 leading-snug">{r.hint}</div>
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="block">
+        <span className="label">Note {needsNote ? <span className="text-danger">(required for Other)</span> : <span className="text-muted font-normal">(optional)</span>}</span>
+        <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Doctor appointment at 4, will pick up tasks tomorrow" style={{ minHeight: 56 }} maxLength={300} required={needsNote} />
+      </label>
+      <div className="flex items-center justify-end gap-2 pt-1">
+        <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+        <Button type="submit" variant="primary" loading={busy} disabled={needsNote && !note.trim()}><LogOut size={14} /> {kind === "half_day" ? "Clock out & request half day" : "Clock out & leave"}</Button>
+      </div>
+    </form>
+  );
+}
+
 /* -------------------------------------------------------- action buttons */
 type ActKind = "clock_out" | "break_start" | "break_end";
 /** `pending` is the action in flight: that button spins, the others wait. Clock out used to be only
@@ -269,6 +326,7 @@ export function useClockController() {
   const [pending, setPending] = React.useState<ClockKind | null>(null);
   const [failure, setFailure] = React.useState<{ message: string; retryable?: boolean; kind: ActKind } | null>(null);
   const [absenceModal, setAbsenceModal] = React.useState(false);
+  const [earlyModal, setEarlyModal] = React.useState(false);
 
   async function clockIn(mode: ClockMode, note: string, share: boolean) {
     setPending("clock_in");
@@ -304,9 +362,15 @@ export function useClockController() {
     if (r.error) return toast.push(r.error, "danger");
     toast.push("Absence taken back — your manager has been told", "success");
   }
+  async function leaveEarly(kind: EarlyKind, reason: EarlyReason, note: string) {
+    const r = await clock.leaveEarly(kind, reason, note);
+    if (r.error) return toast.push(r.error, "danger");
+    setEarlyModal(false);
+    toast.push(kind === "half_day" ? `Clocked out at ${istTime(r.leftAt)} — half-day request sent to your manager` : `Clocked out at ${istTime(r.leftAt)} — your manager has been told`, "success");
+  }
   const retry = () => { if (failure) act(failure.kind); };
   const dismiss = () => setFailure(null);
-  return { ...clock, modal, setModal, breakModal, setBreakModal, absenceModal, setAbsenceModal, markAbsent, undoAbsent, clockIn, act, startBreak, pending, failure, retry, dismiss };
+  return { ...clock, modal, setModal, breakModal, setBreakModal, absenceModal, setAbsenceModal, earlyModal, setEarlyModal, leaveEarly, markAbsent, undoAbsent, clockIn, act, startBreak, pending, failure, retry, dismiss };
 }
 
 /* ------------------------------------------------------------ top bar */
@@ -368,6 +432,9 @@ export function ClockWidget({ className }: { className?: string }) {
                   <div className="flex items-center gap-2 mt-3">
                     <ActionButtons snapshot={s} busy={c.busy} pending={c.pending} onClockIn={() => { setOpen(false); c.setModal(true); }} onAct={(k) => c.act(k)} full />
                   </div>
+                  {(s.phase === "in" || s.phase === "break") && (
+                    <button type="button" onClick={() => { setOpen(false); c.setEarlyModal(true); }} className="mt-2 inline-flex items-center gap-1.5 text-xs text-muted hover:text-[var(--fg)]"><LogOut size={12} /> Have to leave early?</button>
+                  )}
                   {s.phase === "out" && (
                     <button type="button" onClick={() => { setOpen(false); c.setAbsenceModal(true); }} className="mt-2 inline-flex items-center gap-1.5 text-xs text-muted hover:text-[var(--fg)]"><UserX size={12} /> Can’t come in today?</button>
                   )}
@@ -383,6 +450,7 @@ export function ClockWidget({ className }: { className?: string }) {
       <ClockInModal open={c.modal} onClose={() => c.setModal(false)} onSubmit={c.clockIn} busy={c.busy} defaultMode={s?.mode} />
       <BreakModal open={c.breakModal} onClose={() => c.setBreakModal(false)} onSubmit={c.startBreak} busy={c.busy} />
       <AbsenceModal open={c.absenceModal} onClose={() => c.setAbsenceModal(false)} onSubmit={c.markAbsent} busy={c.busy} current={c.absence} />
+      <LeaveEarlyModal open={c.earlyModal} onClose={() => c.setEarlyModal(false)} onSubmit={c.leaveEarly} busy={c.busy} />
     </div>
   );
 }
@@ -422,6 +490,9 @@ export function ClockCard({ className }: { className?: string }) {
             )}
             <div className="flex items-center gap-2 mt-[var(--s3)] flex-wrap">
               {!absent && <ActionButtons snapshot={s} busy={c.busy} pending={c.pending} onClockIn={() => c.setModal(true)} onAct={(k) => c.act(k)} size="md" />}
+              {!absent && (s.phase === "in" || s.phase === "break") && (
+                <Button size="md" variant="ghost" onClick={() => c.setEarlyModal(true)} disabled={c.busy}><LogOut size={14} /> Leave early</Button>
+              )}
               {!absent && s.phase === "out" && (
                 <Button size="md" variant="danger" onClick={() => c.setAbsenceModal(true)} disabled={c.busy}><UserX size={14} /> Can’t come in today</Button>
               )}
@@ -448,6 +519,7 @@ export function ClockCard({ className }: { className?: string }) {
       <ClockInModal open={c.modal} onClose={() => c.setModal(false)} onSubmit={c.clockIn} busy={c.busy} defaultMode={s?.mode} />
       <BreakModal open={c.breakModal} onClose={() => c.setBreakModal(false)} onSubmit={c.startBreak} busy={c.busy} />
       <AbsenceModal open={c.absenceModal} onClose={() => c.setAbsenceModal(false)} onSubmit={c.markAbsent} busy={c.busy} current={c.absence} />
+      <LeaveEarlyModal open={c.earlyModal} onClose={() => c.setEarlyModal(false)} onSubmit={c.leaveEarly} busy={c.busy} />
       <Modal open={details && !!s} onClose={() => setDetails(false)} title={<span className="inline-flex items-center gap-2"><Clock size={15} className="text-muted" /> Today&apos;s attendance</span>} width={480}>
         {s && (
           <div className="p-[var(--s4)] space-y-[var(--s3)] text-sm">

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Clock, Contrast, GraduationCap, House, MapPin, Plane, ShieldCheck, TreePalm, UserX, X, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Clock, Contrast, GraduationCap, House, LogOut, MapPin, Plane, ShieldCheck, TreePalm, UserX, X, type LucideIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Card, CardHeader, EmptyState, Pill, Skeleton, Stat, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -12,7 +12,7 @@ import { ClockCard } from "./ClockWidget";
 import { MyExceptions } from "./MyExceptions";
 import { onAttendanceChange } from "./attendanceLive";
 import { useMyShift } from "./useWorkingDays";
-import { ATT_STATUS_COLOR, ATT_STATUS_LABEL, ATT_STATUS_TONE, MODE_LABEL, absenceText, addDays, CHECKOUT_EVIDENCE_TEXT, dayLabel, fmtHours, fmtMinutes, isoWeekday, istDay, istTime, monthBounds, type AttendanceDay } from "./attendanceUtils";
+import { EARLY_REASON_LABEL, ATT_STATUS_COLOR, ATT_STATUS_LABEL, ATT_STATUS_TONE, MODE_LABEL, absenceText, addDays, CHECKOUT_EVIDENCE_TEXT, dayLabel, fmtHours, fmtMinutes, isoWeekday, istDay, istTime, monthBounds, type AttendanceDay } from "./attendanceUtils";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -262,6 +262,18 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
             {sel.missing_checkout && sel.day !== today && <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-warn"><AlertTriangle size={13} className="shrink-0 mt-0.5" /> {sel.checkout_evidence ? `No clock-out was recorded, so the day was closed automatically at ${istTime(sel.last_out)} — ${CHECKOUT_EVIDENCE_TEXT[sel.checkout_evidence] || "an estimate"}.` : "No clock-out was recorded. Hours are counted up to the last event only."} Request a correction if this is wrong.</div>}
             {sel.status === "absent" && sel.absence_reported_at && (
               <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-danger"><UserX size={13} className="shrink-0 mt-0.5" /><span>You reported this day absent at {istTime(sel.absence_reported_at)} · {absenceText(sel.absence_reason, sel.absence_note)}. It did not use your leave balance.</span></div>
+            )}
+            {sel.early_reported_at && (
+              <div className={cn("flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2", sel.early_decision === "declined" ? "tone-danger" : sel.early_decision === "pending" ? "tone-warn" : "tone-info")}>
+                <LogOut size={13} className="shrink-0 mt-0.5" />
+                <span>
+                  Left early at {istTime(sel.last_out)} · {sel.early_kind === "half_day" ? "half-day leave" : "short leave"} · {EARLY_REASON_LABEL[sel.early_reason || ""] || sel.early_reason}{sel.early_note ? ` — ${sel.early_note}` : ""}
+                  {sel.early_decision === "pending" && ". Half-day request is waiting for your manager."}
+                  {sel.early_decision === "approved" && ". Half-day approved."}
+                  {sel.early_decision === "declined" && ". Half-day request was declined — talk to your manager or request a correction."}
+                  {sel.early_decision === "noted" && ". Your manager was told; no leave balance used."}
+                </span>
+              </div>
             )}
             {sel.corrected_by && <div className="text-xs rounded-[var(--radius-sm)] p-2 tone-info"><ShieldCheck size={12} className="inline mr-1" /> Corrected by a manager{sel.correction_note ? `: ${sel.correction_note}` : "."}</div>}
           </div>

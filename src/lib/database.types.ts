@@ -1849,6 +1849,12 @@ export type Database = {
       }
       attendance_days: {
         Row: {
+          early_decision: string | null
+          early_kind: string | null
+          early_leave_id: string | null
+          early_note: string | null
+          early_reason: string | null
+          early_reported_at: string | null
           absence_note: string | null
           absence_reason: string | null
           absence_reported_at: string | null
@@ -1874,6 +1880,12 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          early_decision?: string | null
+          early_kind?: string | null
+          early_leave_id?: string | null
+          early_note?: string | null
+          early_reason?: string | null
+          early_reported_at?: string | null
           absence_note?: string | null
           absence_reason?: string | null
           absence_reported_at?: string | null
@@ -1899,6 +1911,12 @@ export type Database = {
           user_id: string
         }
         Update: {
+          early_decision?: string | null
+          early_kind?: string | null
+          early_leave_id?: string | null
+          early_note?: string | null
+          early_reason?: string | null
+          early_reported_at?: string | null
           absence_note?: string | null
           absence_reason?: string | null
           absence_reported_at?: string | null
@@ -15195,6 +15213,10 @@ export type Database = {
           p_source_type?: string
           p_value: string
         }
+        Returns: Json
+      }
+      leave_early: {
+        Args: { p_kind: string; p_note?: string; p_reason: string }
         Returns: Json
       }
       report_absence: {

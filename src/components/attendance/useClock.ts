@@ -3,7 +3,7 @@
 import * as React from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useSession } from "@/components/providers/SessionProvider";
-import { deriveClock, istDay, istDayRange, type AbsenceReason, type AttendanceEvent, type ClockKind, type ClockMode, type ClockSnapshot } from "./attendanceUtils";
+import { deriveClock, istDay, istDayRange, type AbsenceReason, type EarlyKind, type EarlyReason, type AttendanceEvent, type ClockKind, type ClockMode, type ClockSnapshot } from "./attendanceUtils";
 import { announceDataChange } from "@/components/providers/LiveDataProvider";
 
 export type ClockActionInput = { kind: ClockKind; mode?: ClockMode; note?: string; shareLocation?: boolean; /** `break_types.key` for `break_start` (defaults to tea) */ breakType?: string };
@@ -173,7 +173,24 @@ export function useClock() {
     }
   }, [reload]);
 
-  return { snapshot, absence, loading: events === null, busy, act, reload, now, reportAbsence, cancelAbsence };
+  /** Leave early: clocks out now with a reason; a half-day also raises a half-day leave request (0098). */
+  const leaveEarly = React.useCallback(async (kind: EarlyKind, reason: EarlyReason, note: string): Promise<{ error?: string; leftAt?: string; kind?: EarlyKind }> => {
+    setBusy(true);
+    try {
+      const { data, error } = await createClient().rpc("leave_early", { p_kind: kind, p_reason: reason, p_note: note.trim() || undefined });
+      await reload();
+      if (error) return { error: NETWORK_RE.test(error.message || "") ? "Could not reach the server, so this was not saved. Check your connection and try again." : error.message };
+      announceDataChange("attendance_days");
+      const r = (data || {}) as { left_at?: string };
+      return { leftAt: r.left_at, kind };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    } finally {
+      setBusy(false);
+    }
+  }, [reload]);
+
+  return { snapshot, absence, loading: events === null, busy, act, reload, now, reportAbsence, cancelAbsence, leaveEarly };
 }
 
 export type TodayAbsence = { reason: AbsenceReason; note: string | null; reportedAt: string };
