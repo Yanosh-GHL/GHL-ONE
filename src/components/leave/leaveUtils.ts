@@ -44,6 +44,11 @@ export function leaveDays(from: string, to: string, halfDay: boolean) {
   return n;
 }
 
+/** The leave screens say "Declined" where the database says "rejected". */
+export function leaveStatusLabel(status: LeaveRow["status"] | "approved" | "rejected" | "pending" | "changes_requested") {
+  return status === "rejected" ? "Declined" : status === "approved" ? "Approved" : status === "changes_requested" ? "Changes requested" : "Pending";
+}
+
 export function fmtDays(n: number | null | undefined) {
   if (n == null) return "∞";
   return Number.isInteger(n) ? String(n) : n.toFixed(1);

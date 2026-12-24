@@ -8,12 +8,12 @@ import { Avatar, Button, Card, CardHeader, EmptyState, PageHeader, Pill, Tabs, T
 import { PersonChip } from "@/components/tasks/TaskBits";
 import { useSession } from "@/components/providers/SessionProvider";
 import { Blink, useSeen } from "@/components/providers/ActivityProvider";
-import { APPROVAL_STATUS_LABEL, APPROVAL_STATUS_TONE, cn, fmtDate, isAdminRole, isLeadPlus, isManagerPlus } from "@/lib/utils";
+import { APPROVAL_STATUS_TONE, cn, fmtDate, isAdminRole, isLeadPlus, isManagerPlus } from "@/lib/utils";
 import { addDays, dayLabel, istDay } from "@/components/attendance/attendanceUtils";
 import { ApplyLeaveModal } from "./ApplyLeaveModal";
 import { LeaveImpact } from "./LeaveImpact";
 import { LeaveRequestCard, type Overlap } from "./LeaveRequestCard";
-import { fmtDays, leaveWithdrawn, timelineFor, type Balance, type HandoverTask, type Holiday, type LeaveRow, type LeaveType } from "./leaveUtils";
+import { fmtDays, leaveStatusLabel, leaveWithdrawn, timelineFor, type Balance, type HandoverTask, type Holiday, type LeaveRow, type LeaveType } from "./leaveUtils";
 
 export type LeaveData = {
   balances: Balance[];
@@ -35,7 +35,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
   useSeen("nav:/leave");
   const today = istDay();
   const iAmManagerOf = data.team.some((l) => l.manager_id === profile.id);
-  const manager = isManagerPlus(profile.role) || data.canApproveLeave || iAmManagerOf;
+  const manager = isManagerPlus(profile.role) || iAmManagerOf;
   const hr = isAdminRole(profile.role) || data.canHr || data.canApproveLeave;
   const showTeam = manager || hr || isLeadPlus(profile.role);
   const [tab, setTab] = React.useState<TabKey>(initialTab === "team" && showTeam ? "team" : "mine");
@@ -54,14 +54,13 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
   /** Manager step vs HR step for a pending request. */
   const stage = (l: LeaveRow): "manager" | "hr" | null => {
     if (l.status !== "pending") return null;
-    if (l.manager_decision !== "approved") return "manager";
-    return typeOf(l)?.requires_hr ? "hr" : null;
+    return l.manager_decision !== "approved" ? "manager" : null;
   };
   const canDecide = (l: LeaveRow) => {
     const s = stage(l);
     if (!s || l.user_id === profile.id) return false;
-    if (s === "manager") return isManagerPlus(profile.role) || l.manager_id === profile.id || data.canApproveLeave;
-    return hr;
+    // HR is view-only: only the manager (or management above them) decides.
+    return isManagerPlus(profile.role) || l.manager_id === profile.id;
   };
 
   async function decide(l: LeaveRow, decision: "approved" | "rejected", decisionNote?: string) {
@@ -74,7 +73,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
     setNoteFor(null);
     setNote("");
     if (error) return toast.push(error.message, "danger");
-    toast.push(decision === "approved" ? (s === "manager" && typeOf(l)?.requires_hr ? "Approved — now with HR" : "Leave approved") : "Leave declined", decision === "approved" ? "success" : "info");
+    toast.push(decision === "approved" ? "Leave approved" : "Leave declined", decision === "approved" ? "success" : "info");
     router.refresh();
   }
   async function cancel(l: LeaveRow) {
@@ -182,7 +181,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
                         <span className="text-sm font-medium">{typeName(l)}</span>
                         <span className="text-sm num text-2">{range(l)}</span>
                         <span className="text-xs text-muted num">{fmtDays(l.days)}d</span>
-                        {leaveWithdrawn(l) ? <Pill tone="tone-muted">Cancelled</Pill> : <Pill tone={APPROVAL_STATUS_TONE[l.status]}>{APPROVAL_STATUS_LABEL[l.status]}</Pill>}
+                        {leaveWithdrawn(l) ? <Pill tone="tone-muted">Cancelled</Pill> : <Pill tone={APPROVAL_STATUS_TONE[l.status]}>{leaveStatusLabel(l.status)}</Pill>}
                         {l.status === "pending" && <Button size="xs" variant="ghost" className="ml-auto" loading={busy === l.id} onClick={() => cancel(l)}>Withdraw</Button>}
                       </div>
                       {l.note && <div className="text-xs text-muted mt-1">{l.note}</div>}
@@ -204,13 +203,13 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
                 {pendingTeam.length === 0 ? (
                   <EmptyState title="No pending requests" className="py-[var(--s4)]" />
                 ) : (
-                  <div className="divide-y border-t">
+                  <div className="p-[var(--s3)] space-y-[var(--s3)] border-t">
                     {pendingTeam.map((l) => {
                       const s = stage(l);
                       const mine = canDecide(l);
                       return (
                         <div key={l.id} className={cn(!mine && "opacity-70")}>
-                          <LeaveRequestCard leave={l} type={typeOf(l)} balance={balancesBy[l.user_id]?.find((x) => x.leave_type_id === l.leave_type_id)} overlaps={overlapsFor(l)} stage={s} reasonPrivate={reasonPrivate(l)}>
+                          <LeaveRequestCard leave={l} type={typeOf(l)} balance={balancesBy[l.user_id]?.find((x) => x.leave_type_id === l.leave_type_id)} overlaps={overlapsFor(l)} stage={s} reasonPrivate={reasonPrivate(l)} viewerDecides={s === "manager" ? l.manager_id === profile.id : mine}>
                             {mine && (
                               <div className="flex items-center gap-1 flex-wrap pt-0.5">
                                 <Button size="xs" variant="success" loading={busy === l.id} onClick={() => decide(l, "approved")}><Check size={12} /> Approve</Button>
@@ -256,7 +255,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
                   }
                 />
                 {decidedTeam.length === 0 ? <EmptyState title="Nothing yet" className="py-[var(--s4)]" /> : (
-                  <div className="border-t divide-y">
+                  <div className="p-[var(--s3)] space-y-[var(--s3)] border-t">
                     {decidedTeam.map((l) => (
                       <LeaveRequestCard key={l.id} leave={l} type={typeOf(l)} reasonPrivate={reasonPrivate(l)} compact />
                     ))}
