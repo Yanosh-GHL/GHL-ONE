@@ -423,7 +423,7 @@ export function ClockCard({ className }: { className?: string }) {
             <div className="flex items-center gap-2 mt-[var(--s3)] flex-wrap">
               {!absent && <ActionButtons snapshot={s} busy={c.busy} pending={c.pending} onClockIn={() => c.setModal(true)} onAct={(k) => c.act(k)} size="md" />}
               {!absent && s.phase === "out" && (
-                <Button size="md" variant="ghost" onClick={() => c.setAbsenceModal(true)} disabled={c.busy}><UserX size={14} /> Can’t come in today</Button>
+                <Button size="md" variant="danger" onClick={() => c.setAbsenceModal(true)} disabled={c.busy}><UserX size={14} /> Can’t come in today</Button>
               )}
               {/* Was a link to /attendance — which, on the attendance page itself, went nowhere. It now
                   opens today's full record wherever the card is shown. */}
