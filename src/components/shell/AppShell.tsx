@@ -423,7 +423,7 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
         {/* Collapsing the rail is just `--sidebar-w: 0` here — `lg:pl-[var(--sidebar-w)]` reads it. */}
         <div className="flex-1 min-w-0 flex flex-col lg:pl-[var(--sidebar-w)]" style={collapsed ? ({ ["--sidebar-w" as string]: "0px" } as React.CSSProperties) : undefined}>
           {/* Topbar */}
-          <header className="sticky top-0 z-30 glass border-b h-[var(--topbar-h)] flex items-center gap-2 px-3 sm:px-4">
+          <header className="sticky top-0 z-30 glass border-b h-[var(--topbar-h)] flex items-center gap-1 min-[480px]:gap-2 px-2 min-[480px]:px-3 sm:px-4">
             <button className="lg:hidden btn btn-ghost btn-sm btn-icon shrink-0" onClick={() => setMobileOpen(true)} aria-label="Open menu">
               <MenuIcon size={18} />
             </button>
@@ -460,7 +460,7 @@ export function AppShell({ children, initialCounts }: { children: React.ReactNod
               buttons had a single wider seam in the middle of it and the header read as unevenly
               spaced — more so on pages where the clock is a different width (clocked in vs out).
             */}
-            <div className="ml-auto flex items-center gap-1.5 shrink-0">
+            <div className="ml-auto flex items-center gap-1 min-[480px]:gap-1.5 shrink-0">
               <ClockWidget />
               <Button variant="primary" size="sm" onClick={() => setCaptureOpen(true)} className="hidden sm:inline-flex">
                 <Plus size={15} /> New

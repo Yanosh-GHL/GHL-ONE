@@ -15,14 +15,22 @@ type Row = Database["public"]["Functions"]["my_attendance_exceptions"]["Returns"
  * The person's own attendance exceptions (`my_attendance_exceptions`) — exactly what a manager or HR would see
  * on Workforce Live, shown to the person first. Transparency, not surveillance.
  */
-export function MyExceptions({ from, to, compact, version = 0 }: { from: string; to: string; compact?: boolean; version?: number }) {
+export function MyExceptions({ from, to, compact, version = 0, onLoaded }: { from: string; to: string; compact?: boolean; version?: number; onLoaded?: (days: string[]) => void }) {
   const [loaded, setLoaded] = React.useState<{ key: string; rows: Row[] } | null>(null);
   const key = `${from}|${to}`;
   const loading = !loaded || loaded.key !== key;
+  // Reported up so the calendar knows which dates are exception dates; a ref keeps the fetch effect's deps unchanged.
+  const onLoadedRef = React.useRef(onLoaded);
+  React.useEffect(() => { onLoadedRef.current = onLoaded; });
 
   React.useEffect(() => {
     let alive = true;
-    createClient().rpc("my_attendance_exceptions", { p_from: from, p_to: to }).then(({ data }) => { if (alive) setLoaded({ key: `${from}|${to}`, rows: (data || []) as Row[] }); });
+    createClient().rpc("my_attendance_exceptions", { p_from: from, p_to: to }).then(({ data }) => {
+      if (!alive) return;
+      const rows = (data || []) as Row[];
+      setLoaded({ key: `${from}|${to}`, rows });
+      onLoadedRef.current?.(rows.map((r) => r.day));
+    });
     return () => { alive = false; };
   }, [from, to, version]);
 

@@ -218,7 +218,7 @@ export function WorkspaceSwitcher({ className }: { className?: string }) {
           ) : null}
         </span>
         {administrative && <ShieldAlert size={14} className="text-orange sm:hidden" />}
-        <ChevronDown size={13} className="text-muted shrink-0" />
+        <ChevronDown size={13} className="text-muted shrink-0 max-[479px]:hidden" />
       </button>
 
       {open && (

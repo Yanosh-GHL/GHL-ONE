@@ -175,20 +175,105 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
     when a date is picked and it is not already visible — `block: "nearest"` scrolls the least amount that
     works, so a panel already half in view is not yanked to the middle of the screen.
   */
-  const detailRef = React.useRef<HTMLDivElement>(null);
+  /*
+    Picking a date always opens that date's Day details — never a toggle, and never a scroll that leaves
+    another card (My exceptions) filling the screen. On a phone the card renders directly under the
+    calendar; on a wide screen it heads the right column. Whichever copy is visible is scrolled so its
+    top is in view (`block: "start"`, offset by the topbar via scroll-mt). `pick` bumps on every click so
+    tapping the already-selected date brings the card back into view too.
+  */
+  const detailRefMobile = React.useRef<HTMLDivElement>(null);
+  const detailRefWide = React.useRef<HTMLDivElement>(null);
+  const exceptionRef = React.useRef<HTMLDivElement>(null);
+  const [pick, setPick] = React.useState(0);
+  /*
+    An exception date (late, early leave, missing check-out, short day, long break, absence — the same list
+    My exceptions shows) scrolls to My exceptions; any other date scrolls to Day details. The target is
+    centred in the viewport (`block: "center"`), smoothly, on phones and wide screens alike.
+  */
+  const [exDays, setExDays] = React.useState<Set<string>>(() => new Set());
+  const onExceptions = React.useCallback((d: string[]) => setExDays(new Set(d)), []);
+  const target = React.useRef<"exception" | "details">("details");
+  const openDay = (day: string) => {
+    const row = byDay.get(day);
+    const isException = exDays.has(day) || statusOf(day, row)?.status === "absent" || !!row?.late || row?.status === "late" || (!!row?.missing_checkout && day !== today);
+    target.current = isException ? "exception" : "details";
+    setSelected(day);
+    setPick((n) => n + 1);
+  };
   React.useEffect(() => {
-    if (!selected) return;
-    const el = detailRef.current;
+    if (!selected || !pick) return;
+    const el = target.current === "exception"
+      ? exceptionRef.current
+      : [detailRefMobile.current, detailRefWide.current].find((e) => e && e.offsetParent !== null);
     if (!el) return;
-    const r = el.getBoundingClientRect();
-    if (r.top >= 0 && r.bottom <= window.innerHeight) return;
-    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "nearest" });
-  }, [selected]);
+    // After the selection renders, so the layout the scroll measures is the final one.
+    const id = requestAnimationFrame(() => {
+      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [selected, pick]);
+
+  const dayDetails = (
+    <Card>
+      <CardHeader
+        title={<span className="inline-flex flex-col"><span className="eyebrow">Day details</span><span>{selected ? dayLabel(selected, { weekday: "long", day: "numeric", month: "long" }) : "Select a day"}</span></span>}
+        subtitle={selected ? undefined : "Tap a date on the calendar"}
+        action={selected ? <button type="button" className="btn btn-ghost btn-sm btn-icon" onClick={() => setSelected(null)} aria-label="Close day details"><X size={14} /></button> : undefined}
+      />
+      <div className="px-[var(--s4)] pb-[var(--s4)] text-sm">
+        {!selected ? (
+          <div className="text-muted text-xs">Each day shows exactly what was recorded: first in, last out, break time and the resulting status. Corrections made by a manager are marked and carry a note.</div>
+        ) : !sel ? (
+          (() => {
+            const st = statusOf(selected, undefined);
+            if (st?.status === "absent") return (
+              <div className="space-y-2">
+                <Pill tone={ATT_STATUS_TONE.absent} size="lg">{ATT_STATUS_LABEL.absent}</Pill>
+                <div className="text-muted">No clock-in was recorded on this working day{selected === today && myShift ? `, and your shift ended at ${myShift.end}` : ""}. If you worked, request a correction from the Corrections tab.</div>
+              </div>
+            );
+            if (st?.status === "leave") return (
+              <div className="space-y-2">
+                <Pill tone={ATT_STATUS_TONE.leave} size="lg">{ATT_STATUS_LABEL.leave}</Pill>
+                <div className="text-muted">Approved leave{inf?.leave[selected] ? ` · ${inf.leave[selected].replace(/_/g, " ")}` : ""}.</div>
+              </div>
+            );
+            return <div className="text-muted">{selected > today ? "In the future." : isDayOff(selected) ? "Day off — not one of your working days." : selected === today ? `Not clocked in yet${myShift ? ` — this day counts as absent if there is no clock-in by ${myShift.end}` : ""}.` : "No clock-in recorded. If you worked that day, request a correction from the Corrections tab."}</div>;
+          })()
+        ) : (
+          <div className="space-y-2">
+            {/* One status, stated once, with the reason in brackets. "Late" used to appear twice —
+                as the day's status and again as the late flag. */}
+            <div className="flex items-center gap-2 flex-wrap">
+              {sel.status !== "late" && <Pill tone={ATT_STATUS_TONE[sel.status] || "tone-neutral"} size="lg">{ATT_STATUS_LABEL[sel.status] || sel.status}</Pill>}
+              {isLate && <Pill tone="tone-warn" size={sel.status === "late" ? "lg" : undefined}>Late{lateEx?.minutes ? ` (${fmtMinutes(lateEx.minutes)} late)` : ""}</Pill>}
+              {earlyEx && <Pill tone="tone-orange">Early leave{earlyEx.minutes ? ` (${fmtMinutes(earlyEx.minutes)} early)` : ""}</Pill>}
+              {sel.mode && <Pill tone="tone-neutral">{MODE_LABEL[sel.mode] || sel.mode}</Pill>}
+            </div>
+            <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
+              <dt className="text-muted">First in</dt><dd className="num">{istTime(sel.first_in)}</dd>
+              <dt className="text-muted">Last out</dt><dd className="num">{sel.last_out ? istTime(sel.last_out) : sel.day === today ? "Still in" : "Missing"}</dd>
+              <dt className="text-muted">Worked</dt><dd className="num">{fmtMinutes(sel.minutes_worked)}</dd>
+              <dt className="text-muted">Breaks</dt><dd className="num">{fmtMinutes(sel.minutes_break)}</dd>
+              {sel.overtime_minutes > 0 && <><dt className="text-muted">Overtime</dt><dd className="num">{fmtMinutes(sel.overtime_minutes)}</dd></>}
+            </dl>
+            {sel.missing_checkout && sel.day !== today && <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-warn"><AlertTriangle size={13} className="shrink-0 mt-0.5" /> {sel.checkout_evidence ? `No clock-out was recorded, so the day was closed automatically at ${istTime(sel.last_out)} — ${CHECKOUT_EVIDENCE_TEXT[sel.checkout_evidence] || "an estimate"}.` : "No clock-out was recorded. Hours are counted up to the last event only."} Request a correction if this is wrong.</div>}
+            {sel.status === "absent" && sel.absence_reported_at && (
+              <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-danger"><UserX size={13} className="shrink-0 mt-0.5" /><span>You reported this day absent at {istTime(sel.absence_reported_at)} · {absenceText(sel.absence_reason, sel.absence_note)}. It did not use your leave balance.</span></div>
+            )}
+            {sel.corrected_by && <div className="text-xs rounded-[var(--radius-sm)] p-2 tone-info"><ShieldCheck size={12} className="inline mr-1" /> Corrected by a manager{sel.correction_note ? `: ${sel.correction_note}` : "."}</div>}
+          </div>
+        )}
+      </div>
+    </Card>
+  );
 
   /*
-    Layout: left column = clock card → the month in numbers → calendar → recorded days; right column =
-    my exceptions → day detail → "Something not right?" → "What is recorded about me". Related things sit together so picking a date never sends you back up the page to read the answer.
+    Layout: left column = clock card → the month in numbers → calendar → (phone: day details) → recorded
+    days; right column = my exceptions → day details (wide screens) → "Something not right?" → "What is
+    recorded about me". Related things sit together so picking a date never sends you back up the page to read the answer.
   */
   return (
     <div className="space-y-[var(--s3)]">
@@ -240,7 +325,8 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                       <button
                         key={day}
                         type="button"
-                        onClick={() => setSelected(day === selected ? null : day)}
+                        onClick={() => openDay(day)}
+                        aria-pressed={selected === day}
                         className={cn("relative aspect-square min-h-[34px] rounded-[var(--radius-sm)] border text-xs num flex items-center justify-center transition-transform hover:scale-[1.04]", day === today && "ring-2 ring-[var(--brand-2)]", selected === day && "border-[var(--fg)]", future && "opacity-40", weekend && !d && "sunken text-muted")}
                         style={color ? { background: `color-mix(in oklab, ${color} ${st?.status === "absent" ? 22 : 30}%, var(--bg-elev))`, borderColor: color } : undefined}
                         title={inferredTitle ? inferredTitle : d ? `${dayLabel(day)} · ${ATT_STATUS_LABEL[d.status] || d.status}${d.absence_reason ? ` (${absenceText(d.absence_reason, d.absence_note)})` : ""}${d.late && d.status !== "late" ? " · late" : ""} · ${fmtMinutes(d.minutes_worked)}` : dayLabel(day)}
@@ -272,6 +358,9 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
             </div>
           </Card>
 
+          {/* Phone: Day details directly under the calendar, so a tap lands on it. */}
+          <div ref={detailRefMobile} className="lg:hidden min-w-0 scroll-mt-[calc(var(--topbar-h)+12px)]">{dayDetails}</div>
+
           <Card>
             <CardHeader title="Days" subtitle={days ? `${list.length} recorded day${list.length === 1 ? "" : "s"} · only days with a clock-in, leave or correction appear` : undefined} />
             {!days ? (
@@ -281,7 +370,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
             ) : (
               <div className="divide-y border-t">
                 {list.map((d) => (
-                  <button key={d.day} type="button" onClick={() => setSelected(d.day === selected ? null : d.day)} className={cn("w-full text-left flex items-center gap-3 px-[var(--s4)] py-2 row-hover", selected === d.day && "bg-[var(--neutral-bg)]")}>
+                  <button key={d.day} type="button" onClick={() => openDay(d.day)} className={cn("w-full text-left flex items-center gap-3 px-[var(--s4)] py-2 row-hover", selected === d.day && "bg-[var(--neutral-bg)]")}>
                     <div className="w-[88px] shrink-0"><div className="text-sm num">{dayLabel(d.day, { day: "numeric", month: "short" })}</div><div className="text-[11px] text-muted">{dayLabel(d.day, { weekday: "long" })}</div></div>
                     <Pill tone={ATT_STATUS_TONE[d.status] || "tone-neutral"} title={d.absence_reason ? absenceText(d.absence_reason, d.absence_note) : undefined}>{ATT_STATUS_LABEL[d.status] || d.status}{d.absence_reason ? ` · ${absenceText(d.absence_reason, null)}` : ""}</Pill>
                     <span className="text-xs num text-muted hidden sm:inline">{istTime(d.first_in)} → {d.last_out ? istTime(d.last_out) : d.day === today ? "…" : "—"}</span>
@@ -296,64 +385,15 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
           </Card>
         </div>
 
-        {/* Right column, top to bottom: my exceptions, the day detail, then "Something not right?".
-            The two columns stack independently, so the right-hand cards stay together with no gap
-            whatever the height of the calendar side. */}
+        {/* Right column, top to bottom: my exceptions, Day details (wide screens only — on a phone it
+            sits under the calendar), then "Something not right?". The two columns stack independently,
+            so the right-hand cards stay together with no gap whatever the height of the calendar side. */}
         <div className="space-y-[var(--s3)] min-w-0">
-          <MyExceptions from={bounds.from} to={bounds.to > today ? today : bounds.to} version={version} />
-          {/* Wrapper rather than a ref on Card: Card is a shared primitive used on every screen and
-              is not typed to take one, and this needs no change there. Not sticky: another card sits
-              under it, and a sticky panel would slide over that card. */}
-          <div ref={detailRef} className="min-w-0 scroll-mt-[calc(var(--topbar-h)+12px)]">
-            <Card>
-              <CardHeader title={selected ? dayLabel(selected, { weekday: "long", day: "numeric", month: "long" }) : "Day detail"} subtitle={selected ? undefined : "Select a day on the calendar"} />
-              <div className="px-[var(--s4)] pb-[var(--s4)] text-sm">
-                {!selected ? (
-                  <div className="text-muted text-xs">Each day shows exactly what was recorded: first in, last out, break time and the resulting status. Corrections made by a manager are marked and carry a note.</div>
-                ) : !sel ? (
-                  (() => {
-                    const st = statusOf(selected, undefined);
-                    if (st?.status === "absent") return (
-                      <div className="space-y-2">
-                        <Pill tone={ATT_STATUS_TONE.absent} size="lg">{ATT_STATUS_LABEL.absent}</Pill>
-                        <div className="text-muted">No clock-in was recorded on this working day{selected === today && myShift ? `, and your shift ended at ${myShift.end}` : ""}. If you worked, request a correction from the Corrections tab.</div>
-                      </div>
-                    );
-                    if (st?.status === "leave") return (
-                      <div className="space-y-2">
-                        <Pill tone={ATT_STATUS_TONE.leave} size="lg">{ATT_STATUS_LABEL.leave}</Pill>
-                        <div className="text-muted">Approved leave{inf?.leave[selected] ? ` · ${inf.leave[selected].replace(/_/g, " ")}` : ""}.</div>
-                      </div>
-                    );
-                    return <div className="text-muted">{selected > today ? "In the future." : isDayOff(selected) ? "Day off — not one of your working days." : selected === today ? `Not clocked in yet${myShift ? ` — this day counts as absent if there is no clock-in by ${myShift.end}` : ""}.` : "No clock-in recorded. If you worked that day, request a correction from the Corrections tab."}</div>;
-                  })()
-                ) : (
-                  <div className="space-y-2">
-                    {/* One status, stated once, with the reason in brackets. "Late" used to appear twice —
-                        as the day's status and again as the late flag. */}
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {sel.status !== "late" && <Pill tone={ATT_STATUS_TONE[sel.status] || "tone-neutral"} size="lg">{ATT_STATUS_LABEL[sel.status] || sel.status}</Pill>}
-                      {isLate && <Pill tone="tone-warn" size={sel.status === "late" ? "lg" : undefined}>Late{lateEx?.minutes ? ` (${fmtMinutes(lateEx.minutes)} late)` : ""}</Pill>}
-                      {earlyEx && <Pill tone="tone-orange">Early leave{earlyEx.minutes ? ` (${fmtMinutes(earlyEx.minutes)} early)` : ""}</Pill>}
-                      {sel.mode && <Pill tone="tone-neutral">{MODE_LABEL[sel.mode] || sel.mode}</Pill>}
-                    </div>
-                    <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm">
-                      <dt className="text-muted">First in</dt><dd className="num">{istTime(sel.first_in)}</dd>
-                      <dt className="text-muted">Last out</dt><dd className="num">{sel.last_out ? istTime(sel.last_out) : sel.day === today ? "Still in" : "Missing"}</dd>
-                      <dt className="text-muted">Worked</dt><dd className="num">{fmtMinutes(sel.minutes_worked)}</dd>
-                      <dt className="text-muted">Breaks</dt><dd className="num">{fmtMinutes(sel.minutes_break)}</dd>
-                      {sel.overtime_minutes > 0 && <><dt className="text-muted">Overtime</dt><dd className="num">{fmtMinutes(sel.overtime_minutes)}</dd></>}
-                    </dl>
-                    {sel.missing_checkout && sel.day !== today && <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-warn"><AlertTriangle size={13} className="shrink-0 mt-0.5" /> {sel.checkout_evidence ? `No clock-out was recorded, so the day was closed automatically at ${istTime(sel.last_out)} — ${CHECKOUT_EVIDENCE_TEXT[sel.checkout_evidence] || "an estimate"}.` : "No clock-out was recorded. Hours are counted up to the last event only."} Request a correction if this is wrong.</div>}
-                    {sel.status === "absent" && sel.absence_reported_at && (
-                      <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-danger"><UserX size={13} className="shrink-0 mt-0.5" /><span>You reported this day absent at {istTime(sel.absence_reported_at)} · {absenceText(sel.absence_reason, sel.absence_note)}. It did not use your leave balance.</span></div>
-                    )}
-                    {sel.corrected_by && <div className="text-xs rounded-[var(--radius-sm)] p-2 tone-info"><ShieldCheck size={12} className="inline mr-1" /> Corrected by a manager{sel.correction_note ? `: ${sel.correction_note}` : "."}</div>}
-                  </div>
-                )}
-              </div>
-            </Card>
+          <div ref={exceptionRef} className="min-w-0 scroll-mt-[calc(var(--topbar-h)+12px)]">
+            <MyExceptions from={bounds.from} to={bounds.to > today ? today : bounds.to} version={version} onLoaded={onExceptions} />
           </div>
+          {/* Wrapper rather than a ref on Card: Card is a shared primitive and is not typed to take one. */}
+          <div ref={detailRefWide} className="hidden lg:block min-w-0 scroll-mt-[calc(var(--topbar-h)+12px)]">{dayDetails}</div>
           <Card className="min-w-0">
             <CardHeader title="Something not right?" subtitle="Every fix is a tracked request you can follow" />
             <div className="px-[var(--s4)] pb-[var(--s4)] space-y-2 text-sm">
