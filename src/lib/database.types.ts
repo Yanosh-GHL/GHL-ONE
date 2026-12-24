@@ -7388,6 +7388,7 @@ export type Database = {
             | Database["public"]["Enums"]["approval_status"]
             | null
           manager_id: string | null
+          manager_note: string | null
           note: string | null
           org_id: string
           starts_on: string
@@ -7411,6 +7412,7 @@ export type Database = {
             | Database["public"]["Enums"]["approval_status"]
             | null
           manager_id?: string | null
+          manager_note?: string | null
           note?: string | null
           org_id: string
           starts_on: string
@@ -7434,6 +7436,7 @@ export type Database = {
             | Database["public"]["Enums"]["approval_status"]
             | null
           manager_id?: string | null
+          manager_note?: string | null
           note?: string | null
           org_id?: string
           starts_on?: string

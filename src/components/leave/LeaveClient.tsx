@@ -12,6 +12,7 @@ import { APPROVAL_STATUS_LABEL, APPROVAL_STATUS_TONE, cn, fmtDate, isAdminRole, 
 import { addDays, dayLabel, istDay } from "@/components/attendance/attendanceUtils";
 import { ApplyLeaveModal } from "./ApplyLeaveModal";
 import { LeaveImpact } from "./LeaveImpact";
+import { LeaveRequestCard, type Overlap } from "./LeaveRequestCard";
 import { fmtDays, leaveWithdrawn, timelineFor, type Balance, type HandoverTask, type Holiday, type LeaveRow, type LeaveType } from "./leaveUtils";
 
 export type LeaveData = {
@@ -65,7 +66,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
     const s = stage(l);
     if (!s) return;
     setBusy(l.id);
-    const patch = s === "manager" ? { manager_decision: decision, decision_note: decisionNote || null } : { hr_decision: decision, decision_note: decisionNote || null };
+    const patch = s === "manager" ? { manager_decision: decision, manager_note: decisionNote || null, decision_note: decisionNote || null } : { hr_decision: decision, decision_note: decisionNote || null };
     const { error } = await createClient().from("leaves").update(patch).eq("id", l.id);
     setBusy(null);
     setNoteFor(null);
@@ -84,8 +85,37 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
     router.refresh();
   }
 
-  const pendingTeam = data.team.filter((l) => l.status === "pending" && l.user_id !== profile.id).sort((a, b) => a.starts_on.localeCompare(b.starts_on));
+  // The HR queue first: what is waiting on HR and can be decided by this person, then everything else by start date.
+  const pendingTeam = data.team
+    .filter((l) => l.status === "pending" && l.user_id !== profile.id)
+    .sort((a, b) => Number(stage(b) === "hr" && canDecide(b)) - Number(stage(a) === "hr" && canDecide(a)) || a.starts_on.localeCompare(b.starts_on));
   const actionable = pendingTeam.filter(canDecide);
+
+  // Each requester's balances, so the reviewer sees "left after this". Only people allowed to read them get an answer.
+  const [balancesBy, setBalancesBy] = React.useState<Record<string, Balance[]>>({});
+  const pendingUsers = [...new Set(pendingTeam.map((l) => l.user_id))].sort().join(",");
+  React.useEffect(() => {
+    if (!pendingUsers || !showTeam) return;
+    let alive = true;
+    const supabase = createClient();
+    Promise.all(pendingUsers.split(",").map((u) => supabase.rpc("my_leave_balances", { p_user: u }).then(({ data, error }) => [u, error ? null : (data || [])] as const))).then((rows) => {
+      if (!alive) return;
+      const next: Record<string, Balance[]> = {};
+      for (const [u, b] of rows) if (b) next[u] = b as Balance[];
+      setBalancesBy(next);
+    });
+    return () => { alive = false; };
+  }, [pendingUsers, showTeam]);
+
+  // Who else in the requester's department is off on overlapping dates (pending or approved).
+  const { people } = useSession();
+  const overlapsFor = (l: LeaveRow): Overlap[] => {
+    const dept = people.find((p) => p.id === l.user_id)?.department_id;
+    if (!dept) return [];
+    return data.team
+      .filter((o) => o.id !== l.id && o.user_id !== l.user_id && (o.status === "approved" || o.status === "pending") && o.starts_on <= l.ends_on && o.ends_on >= l.starts_on && people.find((p) => p.id === o.user_id)?.department_id === dept)
+      .map((o) => ({ name: people.find((p) => p.id === o.user_id)?.full_name || "Someone", from: o.starts_on, to: o.ends_on, pending: o.status === "pending" }));
+  };
   /*
     "Recently decided" showed the latest fifteen decisions and nothing else, so an approved request
     became unreachable as soon as fifteen more were decided — there was no way to answer "what have
@@ -177,30 +207,23 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
                       const s = stage(l);
                       const mine = canDecide(l);
                       return (
-                        <div key={l.id} className={cn("px-[var(--s4)] py-3", !mine && "opacity-70")}>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <PersonChip id={l.user_id} size={22} />
-                            <Blink zone={`user:${l.user_id}`} />
-                            <span className="text-sm">{typeName(l)}</span>
-                            <span className="text-sm num text-2">{range(l)}</span>
-                            <span className="text-xs text-muted num">{fmtDays(l.days)}d</span>
-                            <Pill tone={s === "hr" ? "tone-violet" : "tone-warn"}>{s === "hr" ? "With HR" : "Manager step"}</Pill>
+                        <div key={l.id} className={cn(!mine && "opacity-70")}>
+                          <LeaveRequestCard leave={l} type={typeOf(l)} balance={balancesBy[l.user_id]?.find((x) => x.leave_type_id === l.leave_type_id)} overlaps={overlapsFor(l)} stage={s}>
                             {mine && (
-                              <span className="flex items-center gap-1 ml-auto">
+                              <div className="flex items-center gap-1 flex-wrap pt-0.5">
                                 <Button size="xs" variant="success" loading={busy === l.id} onClick={() => decide(l, "approved")}><Check size={12} /> Approve</Button>
                                 <Button size="xs" variant="ghost" disabled={busy === l.id} onClick={() => { setNoteFor(noteFor === l.id ? null : l.id); setNote(""); }}><X size={12} /> Decline</Button>
                                 <Button size="xs" variant={impactFor === l.id ? "primary" : "secondary"} onClick={() => setImpactFor(impactFor === l.id ? null : l.id)} title="Coverage collisions and what depends on this person"><Sparkles size={12} /> What breaks?</Button>
-                              </span>
+                              </div>
                             )}
-                          </div>
-                          {l.note && <div className="text-xs text-muted mt-1">“{l.note}”</div>}
-                          {impactFor === l.id && <LeaveImpact leaveId={l.id} userId={l.user_id} from={l.starts_on} to={l.ends_on} />}
-                          {noteFor === l.id && (
-                            <div className="mt-2 flex items-end gap-2">
-                              <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Tell them why (optional)" style={{ minHeight: 44 }} className="flex-1" />
-                              <Button size="sm" variant="danger" loading={busy === l.id} onClick={() => decide(l, "rejected", note.trim() || undefined)}>Decline</Button>
-                            </div>
-                          )}
+                            {impactFor === l.id && <LeaveImpact leaveId={l.id} userId={l.user_id} from={l.starts_on} to={l.ends_on} />}
+                            {noteFor === l.id && (
+                              <div className="mt-1 flex items-end gap-2">
+                                <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Tell them why (optional)" style={{ minHeight: 44 }} className="flex-1" />
+                                <Button size="sm" variant="danger" loading={busy === l.id} onClick={() => decide(l, "rejected", note.trim() || undefined)}>Decline</Button>
+                              </div>
+                            )}
+                          </LeaveRequestCard>
                         </div>
                       );
                     })}
@@ -231,15 +254,9 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
                   }
                 />
                 {decidedTeam.length === 0 ? <EmptyState title="Nothing yet" className="py-[var(--s4)]" /> : (
-                  <div className="px-[var(--s3)] pb-[var(--s3)] space-y-1">
+                  <div className="border-t divide-y">
                     {decidedTeam.map((l) => (
-                      <div key={l.id} className="flex items-center gap-2 px-2.5 py-1.5 text-sm flex-wrap rounded-[var(--radius-sm)] row-hover">
-                        <PersonChip id={l.user_id} size={20} />
-                        <span className="text-muted">{typeName(l)}</span>
-                        <span className="num">{range(l)}</span>
-                        {leaveWithdrawn(l) ? <Pill tone="tone-muted">Cancelled by employee</Pill> : <Pill tone={APPROVAL_STATUS_TONE[l.status]}>{APPROVAL_STATUS_LABEL[l.status]}</Pill>}
-                        {l.decision_note && !leaveWithdrawn(l) && <span className="text-xs text-muted truncate w-full sm:w-auto sm:flex-1">{l.decision_note}</span>}
-                      </div>
+                      <LeaveRequestCard key={l.id} leave={l} type={typeOf(l)} compact />
                     ))}
                     {decidedAll.length > decidedTeam.length && (
                       <button
