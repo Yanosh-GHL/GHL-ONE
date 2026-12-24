@@ -45,6 +45,8 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
   const [note, setNote] = React.useState("");
   const [impactFor, setImpactFor] = React.useState<string | null>(null);
 
+  /** Reasons are private to the employee, their managers and HR (0102); the database enforces it, this only words the card. */
+  const reasonPrivate = (l: LeaveRow) => !(hr || l.manager_id === profile.id || l.user_id === profile.id);
   const typeOf = (l: LeaveRow) => data.types.find((t) => t.id === l.leave_type_id);
   const typeName = (l: LeaveRow) => typeOf(l)?.name || l.kind.replace(/_/g, " ");
   const range = (l: LeaveRow) => `${fmtDate(l.starts_on)}${l.ends_on !== l.starts_on ? ` → ${fmtDate(l.ends_on)}` : ""}${l.half_day ? " · half day" : ""}`;
@@ -208,7 +210,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
                       const mine = canDecide(l);
                       return (
                         <div key={l.id} className={cn(!mine && "opacity-70")}>
-                          <LeaveRequestCard leave={l} type={typeOf(l)} balance={balancesBy[l.user_id]?.find((x) => x.leave_type_id === l.leave_type_id)} overlaps={overlapsFor(l)} stage={s}>
+                          <LeaveRequestCard leave={l} type={typeOf(l)} balance={balancesBy[l.user_id]?.find((x) => x.leave_type_id === l.leave_type_id)} overlaps={overlapsFor(l)} stage={s} reasonPrivate={reasonPrivate(l)}>
                             {mine && (
                               <div className="flex items-center gap-1 flex-wrap pt-0.5">
                                 <Button size="xs" variant="success" loading={busy === l.id} onClick={() => decide(l, "approved")}><Check size={12} /> Approve</Button>
@@ -256,7 +258,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
                 {decidedTeam.length === 0 ? <EmptyState title="Nothing yet" className="py-[var(--s4)]" /> : (
                   <div className="border-t divide-y">
                     {decidedTeam.map((l) => (
-                      <LeaveRequestCard key={l.id} leave={l} type={typeOf(l)} compact />
+                      <LeaveRequestCard key={l.id} leave={l} type={typeOf(l)} reasonPrivate={reasonPrivate(l)} compact />
                     ))}
                     {decidedAll.length > decidedTeam.length && (
                       <button

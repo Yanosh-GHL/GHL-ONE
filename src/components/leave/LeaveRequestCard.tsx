@@ -19,12 +19,14 @@ const dayNum = (d: string) => { const [y, m, dd] = d.split("-").map(Number); ret
  * the dates and length, the full reason, the balance before and after, who approved it and what they said,
  * the handover and who else is off. Used for the pending queue and, compact, for past decisions.
  */
-export function LeaveRequestCard({ leave, type, balance, overlaps, compact, stage, children }: {
+export function LeaveRequestCard({ leave, type, balance, overlaps, compact, stage, reasonPrivate, children }: {
   leave: LeaveRow;
   type?: LeaveType;
   balance?: Balance;
   overlaps?: Overlap[];
   compact?: boolean;
+  /** The viewer is not allowed to read the reason (it is private to the employee, their managers and HR). */
+  reasonPrivate?: boolean;
   /** Which step is waiting, for a pending request. */
   stage?: "manager" | "hr" | null;
   /** Actions (approve / decline / impact), rendered at the bottom. */
@@ -87,7 +89,7 @@ export function LeaveRequestCard({ leave, type, balance, overlaps, compact, stag
       {/* why */}
       <div className="rounded-[var(--radius-sm)] border px-3 py-2">
         <div className="eyebrow mb-0.5">Reason</div>
-        {reason ? <div className="text-sm whitespace-pre-wrap break-words">{reason}</div> : <div className="text-sm text-muted">No reason given</div>}
+        {reason ? <div className="text-sm whitespace-pre-wrap break-words">{reason}</div> : <div className="text-sm text-muted">{reasonPrivate ? "Private — only HR and the employee’s managers can read the reason" : "No reason given"}</div>}
       </div>
 
       {/* who decided what */}

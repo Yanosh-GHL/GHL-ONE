@@ -3,6 +3,7 @@ import { getSession } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import { ProfileView, type ProfileData } from "@/components/people/ProfileView";
 import type { TaskRowData } from "@/components/tasks/TaskBits";
+import { withLeaveNotes } from "@/lib/leaveNotes";
 
 export default async function PersonPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { id } = await params;
@@ -42,7 +43,7 @@ export default async function PersonPage({ params, searchParams }: { params: Pro
       tasks={(tasks || []) as unknown as TaskRowData[]}
       projects={(memberships || []).flatMap((m) => (m.project ? [{ role: m.role, ...(m.project as unknown as { id: string; name: string; status: string; progress: number; due_date: string | null }) }] : []))}
       reports={reports || []}
-      leaves={leaves || []}
+      leaves={await withLeaveNotes(supabase, leaves)}
       edit={sp.edit === "1"}
       // Notification deep-links (e.g. a mentorship request) arrive as ?tab=…; the page has no
       // tabs, so this scrolls to the matching card rather than silently landing at the top.

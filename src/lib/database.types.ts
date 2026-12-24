@@ -7370,6 +7370,36 @@ export type Database = {
           },
         ]
       }
+      leave_notes: {
+        Row: {
+          decision_note: string | null
+          leave_id: string
+          manager_note: string | null
+          note: string | null
+          org_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          decision_note?: string | null
+          leave_id: string
+          manager_note?: string | null
+          note?: string | null
+          org_id: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          decision_note?: string | null
+          leave_id?: string
+          manager_note?: string | null
+          note?: string | null
+          org_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       leaves: {
         Row: {
           created_at: string

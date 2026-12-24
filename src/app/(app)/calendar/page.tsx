@@ -2,6 +2,7 @@ import { getSession } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import { CalendarClient } from "@/components/calendar/CalendarClient";
 import { loadCalendarItems } from "@/components/calendar/loadCalendar";
+import { withLeaveNotes } from "@/lib/leaveNotes";
 import { windowFor } from "@/components/calendar/calendarUtils";
 
 export const metadata = { title: "Calendar" };
@@ -29,7 +30,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
     <CalendarClient
       initialItems={items}
       initialWindow={{ from: win.from.toISOString(), to: win.to.toISOString() }}
-      leaves={leaves || []}
+      leaves={await withLeaveNotes(supabase, leaves)}
       projects={projects || []}
       initialView={one(sp.tab) || one(sp.view) || undefined}
       openNew={one(sp.new) === "1"}

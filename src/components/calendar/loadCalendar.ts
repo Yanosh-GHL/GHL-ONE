@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
+import { withLeaveNotes } from "@/lib/leaveNotes";
 import { fromEvent, fromLeave, fromTask, type CalItem, type LeaveRow } from "./calendarUtils";
 
 /**
@@ -17,6 +18,7 @@ export async function loadCalendarItems(supabase: SupabaseClient<Database>, from
     supabase.from("tasks").select("id,title,due_date,project_id,status,priority").eq("assignee_id", me).not("due_date", "is", null).gte("due_date", fromIso).lte("due_date", toIso).not("status", "in", "(done,cancelled)").limit(300),
     supabase.from("leaves").select("*").eq("status", "approved").lte("starts_on", toDay).gte("ends_on", fromDay).limit(300),
   ]);
+  const leavesWithNotes = await withLeaveNotes(supabase, leaves);
   const items: CalItem[] = [];
   const seenMeeting = new Set<string>();
   for (const e of events || []) {
@@ -27,6 +29,6 @@ export async function loadCalendarItems(supabase: SupabaseClient<Database>, from
     items.push(fromEvent(e));
   }
   for (const t of tasks || []) if (t.due_date) items.push(fromTask(t));
-  for (const l of (leaves || []) as LeaveRow[]) items.push(fromLeave(l, nameOf(l.user_id)));
+  for (const l of leavesWithNotes as LeaveRow[]) items.push(fromLeave(l, nameOf(l.user_id)));
   return items;
 }

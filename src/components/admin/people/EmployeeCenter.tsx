@@ -18,6 +18,7 @@ import { KeyValue, Note, PersonLine, Switch } from "../AdminBits";
 import { hasPerm } from "../perms";
 import type { HrData, HrPerson } from "../hr/lib";
 import { TriToggle } from "./EmployeeWizard";
+import { withLeaveNotes } from "@/lib/leaveNotes";
 import {
   ASSIGNABLE_LEVELS, DELEGATION_KINDS, EMPLOYEE_STATUS_LABEL, EMPLOYEE_STATUS_TONE, EMPLOYEE_STATUSES, LIFECYCLE_LABEL, LIFECYCLE_STAGES, lifecycleStage, PERMISSION_GROUPS, PERMISSION_KEYS, SCREEN_GROUP_LABEL, SCREEN_GROUPS,
   endOfDayIso, jsonObj, num, todayIso, type EffectiveScreen, type SystemRoleRow, type UserRoleRow,
@@ -515,7 +516,7 @@ function LeaveTab({ person }: { person: HrPerson }) {
   const { data } = useLoad(async () => {
     const sb = createClient();
     const [{ data: bal }, { data: leaves }] = await Promise.all([sb.rpc("my_leave_balances", { p_user: person.id }), sb.from("leaves").select("id,starts_on,ends_on,kind,status,note").eq("user_id", person.id).order("starts_on", { ascending: false }).limit(30)]);
-    return { balances: bal || [], leaves: leaves || [] };
+    return { balances: bal || [], leaves: await withLeaveNotes(sb, leaves) };
   }, person.id);
   if (!data) return <div className="flex justify-center py-8"><Spinner /></div>;
   return (
