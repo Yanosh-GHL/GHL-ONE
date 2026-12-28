@@ -18,7 +18,7 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
     supabase.from("leave_types").select("*").eq("active", true).order("position"),
     supabase.from("leaves").select("*").eq("user_id", profile.id).gte("ends_on", yearStart).order("starts_on", { ascending: false }).limit(60),
     supabase.from("leaves").select("*").neq("user_id", profile.id).or(`status.eq.pending,ends_on.gte.${yearStart}`).order("starts_on", { ascending: false }).limit(400),
-    supabase.from("calendar_events").select("id,title,starts_at,ends_at,description").eq("kind", "holiday").gte("starts_at", `${yearStart}T00:00:00+05:30`).order("starts_at").limit(40),
+    supabase.from("company_holidays").select("id,day,name,description").gte("day", yearStart).order("day").limit(60),
     supabase.from("tasks").select("id,title,due_date,priority").eq("assignee_id", profile.id).not("status", "in", "(done,cancelled)").order("due_date", { ascending: true, nullsFirst: false }).limit(80),
     supabase.rpc("has_admin_perm", { perm: "leave.approve" }),
     supabase.rpc("has_admin_perm", { perm: "hr.manage" }),
@@ -32,7 +32,8 @@ export default async function LeavePage({ searchParams }: { searchParams: Promis
     types: types || [],
     mine: mineWithNotes,
     team: teamWithNotes,
-    holidays: holidays || [],
+    // The same list attendance and pay use — what the sidebar shows is what is actually closed.
+    holidays: (holidays || []).map((h) => ({ id: h.id, title: h.name, description: h.description, starts_at: `${h.day}T00:00:00+05:30`, ends_at: `${h.day}T23:59:59+05:30` })),
     tasks: tasks || [],
     canApproveLeave: !!approvePerm,
     canHr: !!hrPerm,

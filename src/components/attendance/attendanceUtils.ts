@@ -29,16 +29,18 @@ export const MODE_LABEL: Record<string, string> = Object.fromEntries(MODES.map((
 /** Day status → label + tone (attendance_days.status / attendance_board.att_status). */
 export const ATT_STATUS_LABEL: Record<string, string> = {
   present: "Present", late: "Late", half_day: "Half day", remote: "Remote", field: "Field", travel: "Travel", training: "Training",
-  leave: "On leave", absent: "Absent", not_yet: "Not yet in", wfh: "Remote", holiday: "Holiday", weekend: "Weekend",
+  leave: "On leave", absent: "Absent", not_yet: "Not yet in", wfh: "Remote", holiday: "Holiday", weekend: "Week off",
 };
 export const ATT_STATUS_TONE: Record<string, string> = {
   present: "tone-success", late: "tone-warn", half_day: "tone-info", remote: "tone-info", field: "tone-violet", travel: "tone-violet", training: "tone-violet",
-  leave: "tone-orange", absent: "tone-danger", not_yet: "tone-muted", wfh: "tone-info", holiday: "tone-muted", weekend: "tone-muted",
+  leave: "tone-orange", absent: "tone-danger", not_yet: "tone-muted", wfh: "tone-info", holiday: "tone-holiday", weekend: "tone-muted",
 };
 /** Solid colour for heatmap cells / avatars rings. */
 export const ATT_STATUS_COLOR: Record<string, string> = {
   present: "var(--success)", late: "var(--late)", half_day: "var(--info)", remote: "var(--info)", field: "var(--violet)", travel: "var(--violet)", training: "var(--violet)",
   leave: "var(--orange)", absent: "var(--danger)", not_yet: "var(--line-strong)", wfh: "var(--info)",
+  /** 0104: a company holiday is its own state, never Absent and never Leave. */
+  holiday: "var(--holiday)", weekend: "var(--line-strong)",
 };
 export const CORRECTABLE_STATUSES = ["present", "late", "half_day", "remote", "field", "travel", "training", "leave", "absent"] as const;
 

@@ -37,9 +37,25 @@ function ApplyLeaveForm({ types, balances, tasks, onClose, onDone }: { types: Le
   const type = types.find((t) => t.id === typeId);
   const bal = balances.find((b) => b.leave_type_id === typeId);
   const endDate = half ? from : to;
-  const days = leaveDays(from, endDate, half);
-  const over = bal && bal.remaining != null && days > Number(bal.remaining);
   const valid = !!from && !!endDate && endDate >= from;
+  /*
+    How many days this leave costs is decided by the database (0104): the person's own working days —
+    Saturday included — minus the company's holidays. The browser's own count (Monday–Friday, no
+    holidays) is only the first paint, until the database answers for these exact dates.
+  */
+  const daysKey = `${from}|${endDate}|${half}`;
+  const [serverDays, setServerDays] = React.useState<{ key: string; n: number } | null>(null);
+  React.useEffect(() => {
+    if (!valid) return;
+    let alive = true;
+    createClient().rpc("leave_days", { p_from: from, p_to: endDate, p_half: half }).then(({ data }) => {
+      if (alive && typeof data === "number") setServerDays({ key: daysKey, n: data });
+    });
+    return () => { alive = false; };
+  }, [from, endDate, half, valid, daysKey]);
+  const days = serverDays && serverDays.key === daysKey ? serverDays.n : leaveDays(from, endDate, half);
+  const nothingToTake = valid && !half && serverDays?.key === daysKey && serverDays.n <= 0;
+  const over = bal && bal.remaining != null && days > Number(bal.remaining);
 
   React.useEffect(() => {
     if (!valid) return;
@@ -63,7 +79,7 @@ function ApplyLeaveForm({ types, balances, tasks, onClose, onDone }: { types: Le
     const supabase = createClient();
     const { data: leave, error } = await supabase
       .from("leaves")
-      .insert({ org_id: profile.org_id!, user_id: profile.id, starts_on: from, ends_on: endDate, kind: kindForType(type.code, half), leave_type_id: type.id, half_day: half, days, note: reason.trim() || null })
+      .insert({ org_id: profile.org_id!, user_id: profile.id, starts_on: from, ends_on: endDate, kind: kindForType(type.code, half), leave_type_id: type.id, half_day: half, note: reason.trim() || null })
       .select("id")
       .single();
     if (error || !leave) { setBusy(false); return toast.push(error?.message || "Could not submit", "danger"); }
@@ -99,6 +115,7 @@ function ApplyLeaveForm({ types, balances, tasks, onClose, onDone }: { types: Le
           <Pill tone="tone-neutral" size="lg"><CalendarDays size={11} /> {fmtDays(days)} working day{days === 1 ? "" : "s"}</Pill>
           {bal && bal.remaining != null && <Pill tone={over ? "tone-danger" : "tone-success"} size="lg">{fmtDays(bal.remaining)} of {fmtDays(bal.allocated)} left{Number(bal.pending) > 0 ? ` · ${fmtDays(bal.pending)} pending` : ""}</Pill>}
           {over && <span className="text-danger inline-flex items-center gap-1"><AlertTriangle size={12} /> Exceeds your balance — HR may convert the excess to unpaid leave.</span>}
+          {nothingToTake && <span className="text-danger inline-flex items-center gap-1"><AlertTriangle size={12} /> Those dates are company holidays or days off — there is nothing to take leave for.</span>}
         </div>
         <Field label="Reason"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} style={{ minHeight: 56 }} placeholder="A short reason helps your manager decide quickly" /></Field>
 
@@ -130,7 +147,7 @@ function ApplyLeaveForm({ types, balances, tasks, onClose, onDone }: { types: Le
 
         <div className="flex items-center justify-end gap-2 pt-1">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" loading={busy} disabled={!valid}><Send size={14} /> Submit request</Button>
+          <Button type="submit" variant="primary" loading={busy} disabled={!valid || nothingToTake}><Send size={14} /> Submit request</Button>
         </div>
       </div>
 

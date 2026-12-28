@@ -12,6 +12,7 @@ import { APPROVAL_STATUS_TONE, cn, fmtDate, isAdminRole, isLeadPlus, isManagerPl
 import { addDays, dayLabel, istDay } from "@/components/attendance/attendanceUtils";
 import { ApplyLeaveModal } from "./ApplyLeaveModal";
 import { LeaveImpact } from "./LeaveImpact";
+import { HolidaysTab } from "./HolidaysTab";
 import { LeaveRequestCard, type Overlap } from "./LeaveRequestCard";
 import { fmtDays, leaveStatusLabel, leaveWithdrawn, timelineFor, type Balance, type HandoverTask, type Holiday, type LeaveRow, type LeaveType } from "./leaveUtils";
 
@@ -26,7 +27,7 @@ export type LeaveData = {
   canHr: boolean;
 };
 
-type TabKey = "mine" | "team";
+type TabKey = "mine" | "team" | "holidays";
 
 export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?: string }) {
   const { profile } = useSession();
@@ -38,7 +39,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
   const manager = isManagerPlus(profile.role) || iAmManagerOf;
   const hr = isAdminRole(profile.role) || data.canHr || data.canApproveLeave;
   const showTeam = manager || hr || isLeadPlus(profile.role);
-  const [tab, setTab] = React.useState<TabKey>(initialTab === "team" && showTeam ? "team" : "mine");
+  const [tab, setTab] = React.useState<TabKey>(initialTab === "holidays" ? "holidays" : initialTab === "team" && showTeam ? "team" : "mine");
   const [applyOpen, setApplyOpen] = React.useState(false);
   const [busy, setBusy] = React.useState<string | null>(null);
   const [noteFor, setNoteFor] = React.useState<string | null>(null);
@@ -137,9 +138,17 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
   const upcomingHolidays = data.holidays.filter((h) => h.starts_at.slice(0, 10) >= today).slice(0, 8);
   const pastHolidays = data.holidays.filter((h) => h.starts_at.slice(0, 10) < today).length;
 
+  function goTab(t: TabKey) {
+    setTab(t);
+    const q = new URLSearchParams(window.location.search);
+    if (t === "mine") q.delete("tab"); else q.set("tab", t);
+    window.history.replaceState(null, "", `/leave${q.size ? `?${q}` : ""}`);
+  }
+
   const tabs: { key: TabKey; label: React.ReactNode; count?: number }[] = [
     { key: "mine", label: "My requests", count: data.mine.filter((l) => l.status === "pending").length || undefined },
     ...(showTeam ? [{ key: "team" as const, label: <span className="inline-flex items-center gap-1.5">Team requests <Blink zone="nav:/leave" /></span>, count: actionable.length || undefined }] : []),
+    { key: "holidays", label: "Holidays" },
   ];
 
   return (
@@ -165,7 +174,9 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] gap-[var(--s3)] items-start">
         <div className="min-w-0 space-y-[var(--s3)]">
-          <Tabs tabs={tabs} value={tab} onChange={setTab} />
+          <Tabs tabs={tabs} value={tab} onChange={goTab} />
+
+          {tab === "holidays" && <HolidaysTab onChanged={() => router.refresh()} />}
 
           {tab === "mine" && (
             <Card>
@@ -278,7 +289,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
         <div className="space-y-[var(--s3)] min-w-0">
           <TeamStrip leaves={data.team.filter((l) => l.status === "approved")} today={today} typeColor={(l) => typeOf(l)?.color || "var(--warn)"} />
           <Card>
-            <CardHeader title={<span className="inline-flex items-center gap-2"><Sparkles size={15} className="text-muted" /> Holidays</span>} subtitle={upcomingHolidays.length ? `${upcomingHolidays.length} coming up` : pastHolidays ? "None left this year" : "No holidays published yet"} />
+            <CardHeader title={<span className="inline-flex items-center gap-2"><Sparkles size={15} className="text-muted" /> Holidays</span>} subtitle={upcomingHolidays.length ? `${upcomingHolidays.length} coming up` : pastHolidays ? "None left this year" : "No holidays published yet"} action={tab !== "holidays" ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => goTab("holidays")}>{hr ? "Manage" : "All"}</button> : undefined} />
             {upcomingHolidays.length > 0 && (
               <ul className="px-[var(--s4)] pb-[var(--s4)] space-y-1.5">
                 {upcomingHolidays.map((h) => (

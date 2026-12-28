@@ -37,7 +37,7 @@ export const REFRESH_TABLES = [
   "attendance_events", "attendance_days", "meetings", "announcements", "decisions", "delegations",
   "handoffs", "commitments", "workflow_steps", "access_requests", "asset_requests", "policies",
   "broadcasts", "incidents", "service_status", "channels", "memberships",
-  "follow_ups", "callbacks", "conversations", "ideas",
+  "follow_ups", "callbacks", "conversations", "ideas", "company_holidays",
 ] as const;
 
 export type DataChange = { table: string; event: string; row: Record<string, unknown> | null; old: Record<string, unknown> | null };

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, Clock, Contrast, GraduationCap, House, LogOut, MapPin, Plane, ShieldCheck, TreePalm, UserX, X, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, Clock, Contrast, GraduationCap, House, LogOut, MapPin, PartyPopper, Plane, ShieldCheck, TreePalm, UserX, X, type LucideIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Card, CardHeader, EmptyState, Pill, Skeleton, Stat, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -10,7 +10,9 @@ import { useSession } from "@/components/providers/SessionProvider";
 import { WhatIsRecorded } from "@/components/people/PrivacyCenter";
 import { ClockCard } from "./ClockWidget";
 import { MyExceptions } from "./MyExceptions";
+import { UpcomingHolidays } from "@/components/leave/HolidaysTab";
 import { onAttendanceChange } from "./attendanceLive";
+import { onData } from "@/components/providers/LiveDataProvider";
 import { useMyShift } from "./useWorkingDays";
 import { EARLY_REASON_LABEL, ATT_STATUS_COLOR, ATT_STATUS_LABEL, ATT_STATUS_TONE, MODE_LABEL, absenceText, addDays, CHECKOUT_EVIDENCE_TEXT, dayLabel, fmtHours, fmtMinutes, isoWeekday, istDay, istTime, monthBounds, type AttendanceDay } from "./attendanceUtils";
 
@@ -23,9 +25,9 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 */
 const ATT_STATUS_ICON: Record<string, LucideIcon> = {
   present: Check, late: Clock, remote: House, wfh: House, field: MapPin, travel: Plane, training: GraduationCap,
-  half_day: Contrast, leave: TreePalm, absent: X,
+  half_day: Contrast, leave: TreePalm, absent: X, holiday: PartyPopper,
 };
-const LEGEND = ["present", "late", "remote", "field", "half_day", "leave", "absent"];
+const LEGEND = ["present", "late", "remote", "field", "half_day", "leave", "holiday", "weekend", "absent"];
 
 type DayException = { day: string; kind: string; detail: string; minutes: number };
 
@@ -128,6 +130,24 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
   }, [month, bounds.from, bounds.to, today, version, profile.id]);
   // Keep the last answer on screen while a newer one loads, but never another month's.
   const inf = inferred && inferred.key.startsWith(`${month}|`) ? inferred : null;
+
+  /*
+    Company holidays in this month (0104). A day with no attendance row reads Week off, then Holiday,
+    then On leave, then Absent — the same order the database uses for the team board, the exceptions
+    and the pay summary. Nothing is written for a holiday; this is the same list the database asks.
+  */
+  const [holidayRows, setHolidayRows] = React.useState<{ month: string; byDay: Record<string, string> } | null>(null);
+  const [holidayTick, setHolidayTick] = React.useState(0);
+  React.useEffect(() => onData(["company_holidays"], () => setHolidayTick((v) => v + 1)), []);
+  React.useEffect(() => {
+    let alive = true;
+    createClient().from("company_holidays").select("day,name").gte("day", bounds.from).lte("day", bounds.to).then(({ data }) => {
+      if (!alive) return;
+      setHolidayRows({ month, byDay: Object.fromEntries((data || []).map((h) => [h.day, h.name])) });
+    });
+    return () => { alive = false; };
+  }, [month, bounds.from, bounds.to, version, holidayTick]);
+  const holidayOf = (day: string): string | undefined => (holidayRows && holidayRows.month === month ? holidayRows.byDay[day] : undefined);
   const absentSet = React.useMemo(() => new Set(inf?.absent || []), [inf]);
   const joinedDay = profile.created_at ? istDay(profile.created_at) : null;
 
@@ -135,6 +155,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
   const statusOf = (day: string, row: AttendanceDay | undefined): { status: string; inferred: boolean } | null => {
     if (row) return { status: row.status, inferred: false };
     if (!workDays || !workDays.includes(isoWeekday(day))) return null;          // day off: never absent
+    if (holidayOf(day)) return { status: "holiday", inferred: true };           // company closed: never absent, never leave
     if (inf?.leave[day]) return { status: "leave", inferred: true };
     if (day < today && absentSet.has(day)) return { status: "absent", inferred: true };
     // Today becomes an absence once the person's shift has ended with no clock-in.
@@ -152,6 +173,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
   const shown = monthDays.map((day) => statusOf(day, byDay.get(day))?.status);
   const leaveDays = shown.filter((st) => st === "leave").length;
   const absentDays = shown.filter((st) => st === "absent").length;
+  const holidayDays = monthDays.filter((day) => !!holidayOf(day) && !byDay.has(day) && !!workDays?.includes(isoWeekday(day))).length;
   const awayDays = (days || []).filter((d) => ["remote", "wfh", "field", "travel"].includes(d.status) || ["remote", "field", "client_visit", "travel"].includes(d.mode || "")).length;
 
   function shift(n: number) {
@@ -234,13 +256,19 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                 <div className="text-muted">No clock-in was recorded on this working day{selected === today && myShift ? `, and your shift ended at ${myShift.end}` : ""}. If you worked, request a correction from the Corrections tab.</div>
               </div>
             );
+            if (st?.status === "holiday") return (
+              <div className="space-y-2">
+                <Pill tone={ATT_STATUS_TONE.holiday} size="lg">{ATT_STATUS_LABEL.holiday}</Pill>
+                <div className="text-muted"><b className="text-[var(--fg)]">{holidayOf(selected)}</b> — a company holiday. Nobody is expected in, you are not marked absent, and it does not use your leave. If you work anyway, clock in as usual and the day is recorded as worked.</div>
+              </div>
+            );
             if (st?.status === "leave") return (
               <div className="space-y-2">
                 <Pill tone={ATT_STATUS_TONE.leave} size="lg">{ATT_STATUS_LABEL.leave}</Pill>
                 <div className="text-muted">Approved leave{inf?.leave[selected] ? ` · ${inf.leave[selected].replace(/_/g, " ")}` : ""}.</div>
               </div>
             );
-            return <div className="text-muted">{selected > today ? "In the future." : isDayOff(selected) ? "Day off — not one of your working days." : selected === today ? `Not clocked in yet${myShift ? ` — this day counts as absent if there is no clock-in by ${myShift.end}` : ""}.` : "No clock-in recorded. If you worked that day, request a correction from the Corrections tab."}</div>;
+            return <div className="text-muted">{selected > today ? "In the future." : isDayOff(selected) ? `Week off — not one of your working days.${holidayOf(selected) ? ` (${holidayOf(selected)} also falls on this day.)` : ""}` : selected === today ? `Not clocked in yet${myShift ? ` — this day counts as absent if there is no clock-in by ${myShift.end}` : ""}.` : "No clock-in recorded. If you worked that day, request a correction from the Corrections tab."}</div>;
           })()
         ) : (
           <div className="space-y-2">
@@ -275,6 +303,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                 </span>
               </div>
             )}
+            {holidayOf(sel.day) && <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-holiday"><PartyPopper size={13} className="shrink-0 mt-0.5" /><span>{holidayOf(sel.day)} was a company holiday{sel.status === "absent" ? " — this day is never counted as unpaid." : " — you worked, so it is recorded as worked."}</span></div>}
             {sel.corrected_by && <div className="text-xs rounded-[var(--radius-sm)] p-2 tone-info"><ShieldCheck size={12} className="inline mr-1" /> Corrected by a manager{sel.correction_note ? `: ${sel.correction_note}` : "."}</div>}
           </div>
         )}
@@ -302,7 +331,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
             <Stat label="Late arrivals" value={days ? late : "…"} tone={late ? "text-warn" : undefined} sub="after grace period" />
             <Stat label="Average in-time" value={days ? avgTime(worked) : "…"} sub={missing ? `${missing} missing checkout${missing === 1 ? "" : "s"}` : "IST"} tone={missing ? "text-warn" : undefined} />
             <Stat label="On leave" value={days ? leaveDays : "…"} sub={`day${leaveDays === 1 ? "" : "s"} this month`} />
-            <Stat label="Absent" value={days ? absentDays : "…"} tone={absentDays ? "text-danger" : undefined} sub={`day${absentDays === 1 ? "" : "s"} this month`} />
+            <Stat label="Absent" value={days ? absentDays : "…"} tone={absentDays ? "text-danger" : undefined} sub={`day${absentDays === 1 ? "" : "s"} this month${holidayDays ? ` · ${holidayDays} holiday${holidayDays === 1 ? "" : "s"} not counted` : ""}`} />
             <Stat label="Remote / field" value={days ? awayDays : "…"} sub="away from the office" />
           </div>
 
@@ -332,7 +361,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                     const st = statusOf(day, d);
                     const color = st ? ATT_STATUS_COLOR[st.status] || "var(--line-strong)" : undefined;
                     const Icon = st ? ATT_STATUS_ICON[st.status] : undefined;
-                    const inferredTitle = !d && st ? (st.status === "leave" ? `${dayLabel(day)} · On leave (approved)` : `${dayLabel(day)} · Absent — no clock-in on a working day`) : null;
+                    const inferredTitle = !d && st ? (st.status === "holiday" ? `${dayLabel(day)} · Company holiday — ${holidayOf(day)}` : st.status === "leave" ? `${dayLabel(day)} · On leave (approved)` : `${dayLabel(day)} · Absent — no clock-in on a working day`) : null;
                     return (
                       <button
                         key={day}
@@ -428,3 +457,4 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
     </div>
   );
 }
+          <UpcomingHolidays />

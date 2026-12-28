@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { AlertTriangle, Clock, Coffee, Info, LogOut, RefreshCw, UserX } from "lucide-react";
+import { AlertTriangle, Clock, Coffee, Info, LogOut, PartyPopper, RefreshCw, UserX } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar, Card, CardHeader, EmptyState, Pill, Stat } from "@/components/ui";
 import { useSession } from "@/components/providers/SessionProvider";
@@ -87,6 +87,13 @@ export function LiveTab({ initial, board, today }: { initial: WorkforceLiveData 
         <div className="text-xs text-muted">{dayLabel(live.day, { weekday: "long", day: "numeric", month: "long" })} · refreshes every minute and on every check-in{refreshedAt ? ` · updated ${ago(new Date(refreshedAt))}` : ""}</div>
         <button className="btn btn-ghost btn-sm" onClick={() => refresh()} disabled={busy}><RefreshCw size={13} className={busy ? "animate-spin" : undefined} /> Refresh</button>
       </div>
+
+      {live.holiday && (
+        <div className="rounded-[var(--radius-sm)] border border-[var(--holiday)] tone-holiday px-3 py-2 text-sm flex items-start gap-2">
+          <PartyPopper size={15} className="shrink-0 mt-0.5" />
+          <span><b>Company holiday today: {live.holiday}.</b> Nobody is expected in, so nobody is shown as not in or absent, and no coverage minimum applies. Anyone who clocks in is recorded as having worked.</span>
+        </div>
+      )}
 
       {live.coverage_alerts.length > 0 && (
         <div className="rounded-[var(--radius-sm)] border border-[var(--danger)] tone-danger px-3 py-2 text-sm flex items-start gap-2">

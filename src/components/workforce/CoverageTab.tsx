@@ -12,7 +12,9 @@ import { addDays, dayLabel, hhmm, isoWeekday } from "@/components/attendance/att
 import { RISK_LABEL, RISK_TONE, WEEKDAY_SHORT, type CoverageRequirement, type ForecastRow } from "./lib";
 import { useServerState } from "@/lib/useServerState";
 
-const RISK_BG: Record<string, string> = { ok: "var(--success)", thin: "var(--warn)", uncovered: "var(--danger)", weekend: "var(--line-strong)" };
+const RISK_BG: Record<string, string> = { ok: "var(--success)", thin: "var(--warn)", uncovered: "var(--danger)", weekend: "var(--line-strong)", holiday: "var(--holiday)" };
+/** Days the company is not expected to be covered: no head count is shown on them. */
+const CLOSED_RISKS = ["weekend", "holiday"];
 
 /* ---------------------------------------------------------- forecast */
 function Forecast({ today, dept }: { today: string; dept: string }) {
@@ -82,7 +84,7 @@ function Forecast({ today, dept }: { today: string; dept: string }) {
                             className={cn("w-full h-8 rounded-[4px] border num text-[11px] transition-transform hover:scale-[1.06]", picked === c && c && "ring-2 ring-[var(--fg)]")}
                             style={{ background: `color-mix(in oklab, ${RISK_BG[risk]} ${risk === "weekend" ? 18 : 34}%, var(--bg-elev))`, borderColor: RISK_BG[risk] }}
                           >
-                            {c && risk !== "weekend" ? c.expected - c.on_leave : ""}
+                            {c && !CLOSED_RISKS.includes(risk) ? c.expected - c.on_leave : ""}
                           </button>
                         </td>
                       );
@@ -94,7 +96,7 @@ function Forecast({ today, dept }: { today: string; dept: string }) {
           </div>
         )}
         <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-[11px] text-muted">
-          {(["ok", "thin", "uncovered", "weekend"] as const).map((r) => <span key={r} className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: RISK_BG[r] }} />{RISK_LABEL[r]}</span>)}
+          {(["ok", "thin", "uncovered", "holiday", "weekend"] as const).map((r) => <span key={r} className="inline-flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: RISK_BG[r] }} />{RISK_LABEL[r]}</span>)}
           <span className="ml-auto">{start === end ? start : `${dayLabel(start)} – ${dayLabel(end)}`}</span>
         </div>
         {picked && (

@@ -3907,6 +3907,60 @@ export type Database = {
           },
         ]
       }
+      company_holidays: {
+        Row: {
+          calendar_event_id: string | null
+          created_at: string
+          created_by: string | null
+          day: string
+          description: string | null
+          id: string
+          name: string
+          org_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          calendar_event_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          day: string
+          description?: string | null
+          id?: string
+          name: string
+          org_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          calendar_event_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          day?: string
+          description?: string | null
+          id?: string
+          name?: string
+          org_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "company_holidays_calendar_event_id_fkey"
+            columns: ["calendar_event_id"]
+            isOneToOne: false
+            referencedRelation: "calendar_events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "company_holidays_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       company_invites: {
         Row: {
           company_name: string
@@ -14232,6 +14286,10 @@ export type Database = {
           user_id: string
         }[]
       }
+      attendance_pay_summary: {
+        Args: { p_from: string; p_to: string; p_user: string }
+        Returns: Json
+      }
       attendance_recompute: {
         Args: { p_day: string; p_user: string }
         Returns: undefined
@@ -14412,6 +14470,7 @@ export type Database = {
         }
         Returns: Json
       }
+      can_manage_holidays: { Args: never; Returns: boolean }
       collab_can: {
         Args: { p_action: string; p_user?: string }
         Returns: boolean
@@ -14711,6 +14770,7 @@ export type Database = {
         Returns: boolean
       }
       has_perm: { Args: { p_perm: string; p_user?: string }; Returns: boolean }
+      holiday_change_impact: { Args: { p_day: string }; Returns: Json }
       hire_candidate: {
         Args: {
           p_candidate: string

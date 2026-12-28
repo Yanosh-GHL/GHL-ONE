@@ -22,7 +22,7 @@ function derive(r: BoardRow, day: string, today: string): Derived {
   return { ...r, status, missing, mode };
 }
 
-const STATUS_FILTERS = ["all", "present", "late", "remote", "field", "half_day", "leave", "absent", "not_yet"] as const;
+const STATUS_FILTERS = ["all", "present", "late", "remote", "field", "half_day", "leave", "holiday", "weekend", "absent", "not_yet"] as const;
 
 export function TeamBoard({ initialRows, initialDay }: { initialRows: BoardRow[]; initialDay: string }) {
   const { departments } = useSession();
@@ -101,6 +101,12 @@ export function TeamBoard({ initialRows, initialDay }: { initialRows: BoardRow[]
         </Select>
         <button className="btn btn-secondary btn-sm ml-auto" onClick={exportCsv} disabled={!filtered.length}><Download size={14} /> Export CSV</button>
       </div>
+
+      {rows && count("holiday") > 0 && (
+        <div className="rounded-[var(--radius-sm)] border border-[var(--holiday)] tone-holiday px-3 py-2 text-sm">
+          <b>{dayLabel(day, { weekday: "long", day: "numeric", month: "long" })} is a company holiday.</b> Nobody is expected in, so people without a clock-in show as Holiday — not Absent. Anyone who did clock in is listed as worked.
+        </div>
+      )}
 
       <div className={cn("grid grid-cols-2 sm:grid-cols-3 gap-[var(--s2)]", day === today ? "lg:grid-cols-7" : "lg:grid-cols-6")}>
         <Stat label="People" value={rows ? scope.length : "…"} sub={dayLabel(day)} />

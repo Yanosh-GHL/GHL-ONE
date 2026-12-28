@@ -23,6 +23,8 @@ export type CoverageAlert = { department: string; shortfall: number };
 export type WorkforceLiveData = {
   error?: string;
   day: string;
+  /** 0104: the name of today's company holiday, or null. On a holiday nobody is "not in". */
+  holiday?: string | null;
   counts: LiveCounts;
   departments: LiveDepartment[];
   open_breaks: OpenBreak[];
@@ -72,8 +74,8 @@ export const EXCEPTION_TONE: Record<string, string> = { late: "tone-warn", early
 export const EXCEPTION_KINDS = ["late", "early_leave", "missing_checkout", "short_day", "excess_break", "absent"] as const;
 
 /* ------------------------------------------------------------- coverage */
-export const RISK_TONE: Record<string, string> = { ok: "tone-success", thin: "tone-warn", uncovered: "tone-danger", weekend: "tone-muted" };
-export const RISK_LABEL: Record<string, string> = { ok: "Covered", thin: "Thin", uncovered: "Uncovered", weekend: "Weekend" };
+export const RISK_TONE: Record<string, string> = { ok: "tone-success", thin: "tone-warn", uncovered: "tone-danger", weekend: "tone-muted", holiday: "tone-holiday" };
+export const RISK_LABEL: Record<string, string> = { ok: "Covered", thin: "Thin", uncovered: "Uncovered", weekend: "Week off", holiday: "Holiday" };
 export const WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 export const PRIVACY_PRINCIPLE = "No keystroke, screenshot, webcam, microphone or continuous location tracking. Employees see everything shown here about themselves.";

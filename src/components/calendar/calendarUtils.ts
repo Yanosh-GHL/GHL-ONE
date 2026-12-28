@@ -44,7 +44,7 @@ export const KIND_COLOR: Record<EventKind, string> = {
   event: "var(--brand-2)",
   release: "var(--success)",
   interview: "var(--accent)",
-  holiday: "var(--success)",
+  holiday: "var(--holiday)",
   leave: "var(--warn)",
   publishing: "var(--violet)",
   client_meeting: "var(--info)",

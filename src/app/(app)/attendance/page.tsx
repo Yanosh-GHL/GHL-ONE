@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { createClient } from "@/lib/supabase/server";
 import { isLeadPlus } from "@/lib/utils";
@@ -6,7 +7,9 @@ import { istDay, monthBounds, type AttendanceDay, type BoardRow, type Shift, typ
 
 export const metadata = { title: "Attendance" };
 
-export default async function AttendancePage() {
+export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  // Holidays moved to the Leave page; keep old links and bookmarks working.
+  if ((await searchParams).tab === "holidays") redirect("/leave?tab=holidays");
   const { profile } = await getSession();
   const supabase = await createClient();
   const today = istDay();
