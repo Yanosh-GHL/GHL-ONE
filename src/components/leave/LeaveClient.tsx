@@ -425,12 +425,15 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
                             <span className="text-xs font-medium num">{dayLabel(p.day)}</span>
                             <span className="text-xs num text-2">{p.start_time.slice(0, 5)} – {p.end_time.slice(0, 5)}</span>
                             <Pill tone="tone-info">{fmtMinutes(p.duration_minutes)}</Pill>
-                            <Pill tone={p.status === "cancelled" ? "tone-muted" : APPROVAL_STATUS_TONE[p.status as "pending" | "approved" | "rejected"]}>
-                              {p.status === "cancelled" ? "Cancelled" : leaveStatusLabel(p.status as "pending" | "approved" | "rejected")}
-                            </Pill>
-                            {p.decided_by && p.decided_at && (
-                              <span className="text-[11px] text-muted inline-flex items-center gap-1 flex-wrap">by <PersonChip id={p.decided_by} size={13} /> on {fmtDate(p.decided_at)} · {fmtTime(p.decided_at)}</span>
-                            )}
+                            {/* Status and approver wrap together, so "by …" always sits beside the status. */}
+                            <span className="inline-flex items-center gap-2 flex-wrap">
+                              <Pill tone={p.status === "cancelled" ? "tone-muted" : APPROVAL_STATUS_TONE[p.status as "pending" | "approved" | "rejected"]}>
+                                {p.status === "cancelled" ? "Cancelled" : leaveStatusLabel(p.status as "pending" | "approved" | "rejected")}
+                              </Pill>
+                              {p.decided_by && p.decided_at && (
+                                <span className="text-[11px] text-muted inline-flex items-center gap-1 flex-wrap">by <PersonChip id={p.decided_by} size={13} /> on {fmtDate(p.decided_at)} · {fmtTime(p.decided_at)}</span>
+                              )}
+                            </span>
                           </div>
                           <div className="mt-1.5 rounded-[var(--radius-sm)] bg-[var(--neutral-bg)] px-2.5 py-1.5 text-sm text-[var(--fg)]">
                             <span className="text-xs font-medium text-muted mr-1.5">Reason:</span>{p.reason}
