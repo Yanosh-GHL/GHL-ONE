@@ -6,7 +6,7 @@ import { meetingContext } from "@/lib/ai/context";
 
 export const maxDuration = 120;
 
-export const MeetingExtractSchema = z.object({
+const MeetingExtractSchema = z.object({
   summary: z.string(),
   key_points: z.array(z.string()).max(10),
   decisions: z.array(z.object({ title: z.string(), decision: z.string(), reason: z.string().nullable() })).max(12),

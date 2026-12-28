@@ -6,7 +6,7 @@ import { peopleDirectory, todayIST } from "@/lib/ai/context";
 
 export const maxDuration = 90;
 
-export const ExtractedTasksSchema = z.object({
+const ExtractedTasksSchema = z.object({
   tasks: z.array(z.object({
     title: z.string(),
     description: z.string().nullable(),

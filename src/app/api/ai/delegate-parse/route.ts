@@ -6,7 +6,7 @@ import { peopleDirectory, todayIST } from "@/lib/ai/context";
 
 export const maxDuration = 90;
 
-export const DelegationSchema = z.object({
+const DelegationSchema = z.object({
   summary: z.string(),
   project_id: z.string().nullable(),
   deadline: z.string().nullable().describe("ISO datetime +05:30 for the final deliverable"),
