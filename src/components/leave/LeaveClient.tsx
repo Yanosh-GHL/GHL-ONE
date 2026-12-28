@@ -231,7 +231,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
           {tab === "mine" && (
             <>
               <Card>
-                <CardHeader title="My requests" subtitle={data.mine.length ? `${data.mine.length} request${data.mine.length === 1 ? "" : "s"} this year` : undefined} />
+                <CardHeader title="My requests" subtitle={data.mine.length ? `${data.mine.length} request${data.mine.length === 1 ? "" : "s"} this year` : undefined} action={data.mine.length > 0 ? <Button size="xs" variant="secondary" onClick={() => setApplyOpen(true)}><Plus size={12} /> Apply</Button> : undefined} />
                 {data.mine.length === 0 ? (
                   <EmptyState icon={<Palmtree size={18} />} title="No leave requests yet" hint="Apply above — your manager is notified instantly and you will see each step here." action={<Button size="sm" variant="primary" onClick={() => setApplyOpen(true)}><Plus size={14} /> Apply for leave</Button>} />
                 ) : (
@@ -261,10 +261,10 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
                 <CardHeader
                   title={<span className="inline-flex items-center gap-2"><Clock size={15} className="text-muted" /> My hourly permissions</span>}
                   subtitle={`${fmtMinutes(usedPermMinutesMonth)} used this month of ${fmtMinutes(data.permissionMaxMinutesMonth)}`}
-                  action={<Button size="xs" variant="secondary" onClick={() => setPermOpen(true)}><Plus size={12} /> Request</Button>}
+                  action={data.myPermissions.length > 0 ? <Button size="xs" variant="secondary" onClick={() => setPermOpen(true)}><Plus size={12} /> Request</Button> : undefined}
                 />
                 {data.myPermissions.length === 0 ? (
-                  <EmptyState icon={<Clock size={18} />} title="No hourly permissions yet" hint="Need a couple of hours away for an appointment or errand? Request hourly permission without using a full or half-day leave." className="py-[var(--s4)]" />
+                  <EmptyState icon={<Clock size={18} />} title="No hourly permissions yet" hint="Need a couple of hours away for an appointment or errand? Request hourly permission without using a full or half-day leave." action={<Button size="sm" variant="primary" onClick={() => setPermOpen(true)}><Plus size={14} /> Request permission</Button>} className="py-[var(--s4)]" />
                 ) : (
                   <div className="divide-y border-t">
                     {data.myPermissions.map((p) => (
