@@ -25,8 +25,8 @@
   --warn: #b45309;
   --warn-bg: #fef3c7;
   --late: #eab308; /* attendance "Late": yellow, so it never reads as Absent's red */
-  --holiday: #0f766e; /* company holiday: teal — apart from Late's yellow, Leave's orange and Absent's red */
-  --holiday-bg: #ccfbf1;
+  --holiday: #be185d; /* company holiday: berry pink — distinct from Present's green, Absent's red, Leave's orange and Late's yellow */
+  --holiday-bg: #fce7f3;
   --danger: #b91c1c;
   --danger-bg: #fee2e2;
   --info: #1d4ed8;
@@ -68,8 +68,8 @@
   --warn: #fbbf24;
   --warn-bg: rgba(217, 119, 6, 0.18);
   --late: #facc15;
-  --holiday: #2dd4bf;
-  --holiday-bg: rgba(13, 148, 136, 0.22);
+  --holiday: #f472b6;
+  --holiday-bg: rgba(219, 39, 119, 0.22);
   --danger: #f87171;
   --danger-bg: rgba(220, 38, 38, 0.2);
   --info: #60a5fa;

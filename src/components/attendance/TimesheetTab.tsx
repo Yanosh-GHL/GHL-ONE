@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Lightbulb, Play, Plus, Square, Trash2, Video
 import { createClient } from "@/lib/supabase/client";
 import { Button, Card, CardHeader, EmptyState, Field, Input, Modal, Pill, Select, Skeleton, Stat, Textarea, useToast } from "@/components/ui";
 import { useSession } from "@/components/providers/SessionProvider";
+import { onData } from "@/components/providers/LiveDataProvider";
 import { cn } from "@/lib/utils";
 import { addDays, dayLabel, fmtHours, fmtMinutes, istDay, istDayRange, istTime, type TimeEntry } from "./attendanceUtils";
 
@@ -30,6 +31,15 @@ export function TimesheetTab({ tasks }: { tasks: TaskLite[] }) {
   const [focusTask, setFocusTask] = React.useState("");
   const [focusNote, setFocusNote] = React.useState("");
   const [version, setVersion] = React.useState(0);
+
+  React.useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const off = onData(["tasks", "meetings", "attendance_events"], () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => setVersion((v) => v + 1), 300);
+    });
+    return () => { off(); if (t) clearTimeout(t); };
+  }, []);
 
   const taskTitle = React.useCallback((id: string | null) => tasks.find((t) => t.id === id)?.title, [tasks]);
 

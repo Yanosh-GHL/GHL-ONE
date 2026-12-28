@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button, Field, Input, Modal, Select, Textarea, useToast } from "@/components/ui";
 import { PersonPicker, PriorityPicker, ProjectPicker } from "@/components/pickers";
 import { useSession } from "@/components/providers/SessionProvider";
+import { announceDataChange } from "@/components/providers/LiveDataProvider";
 import { createClient } from "@/lib/supabase/client";
 import { APPROVAL_TYPES_REQUESTABLE, humanize, type ApprovalType, type TaskPriority } from "@/lib/utils";
 import { AMOUNT_TYPES } from "./ApprovalBits";
@@ -63,6 +64,7 @@ export function RequestApprovalModal({ open, onClose, defaults = {}, onCreated }
     setLoading(false);
     if (error || !data) return toast.push(error?.message || "Could not send request", "danger");
     toast.push("Approval requested", "success");
+    announceDataChange("approvals");
     router.refresh();
     onCreated?.(data.id);
     onClose();

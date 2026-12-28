@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Card, CardHeader, EmptyState, Input, Skeleton, Stat, useToast } from "@/components/ui";
 import { DepartmentPicker } from "@/components/pickers";
 import { Blink } from "@/components/providers/ActivityProvider";
+import { onData } from "@/components/providers/LiveDataProvider";
 import { cn } from "@/lib/utils";
 import { addDays, dayLabel, downloadText, fmtHours, fmtMinutes, isoWeekday, toCsv } from "@/components/attendance/attendanceUtils";
 import { asSummary, type SummaryData } from "./lib";
@@ -27,11 +28,21 @@ export function SummaryTab({ today }: { today: string }) {
   const [from, setFrom] = React.useState(addDays(today, -13));
   const [to, setTo] = React.useState(today);
   const [dept, setDept] = React.useState("");
+  const [tick, setTick] = React.useState(0);
   const [loaded, setLoaded] = React.useState<{ key: string; data: SummaryData | null } | null>(null);
   const [exporting, setExporting] = React.useState(false);
-  const key = JSON.stringify([from, to, dept]);
+  const key = JSON.stringify([from, to, dept, tick]);
   const loading = !loaded || loaded.key !== key;
   const data = loaded?.data || null;
+
+  React.useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const off = onData(["attendance_days", "attendance_events", "leaves", "company_holidays"], () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => setTick((v) => v + 1), 300);
+    });
+    return () => { off(); if (t) clearTimeout(t); };
+  }, []);
 
   React.useEffect(() => {
     if (!from || !to || from > to) return;
@@ -39,10 +50,10 @@ export function SummaryTab({ today }: { today: string }) {
     createClient().rpc("attendance_summary", { p_from: from, p_to: to, p_department: dept || undefined }).then(({ data: j, error }) => {
       if (!alive) return;
       if (error) toast.push(error.message, "danger");
-      setLoaded({ key: JSON.stringify([from, to, dept]), data: asSummary(j) });
+      setLoaded({ key, data: asSummary(j) });
     });
     return () => { alive = false; };
-  }, [from, to, dept, toast]);
+  }, [from, to, dept, key, toast]);
 
   const days = React.useMemo(() => data?.days || [], [data]);
   const maxDay = Math.max(1, ...days.map((d) => d.present + d.leave + d.absent));

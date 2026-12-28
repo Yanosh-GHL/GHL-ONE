@@ -37,13 +37,14 @@ export const REFRESH_TABLES = [
   "attendance_events", "attendance_days", "meetings", "announcements", "decisions", "delegations",
   "handoffs", "commitments", "workflow_steps", "access_requests", "asset_requests", "policies",
   "broadcasts", "incidents", "service_status", "channels", "memberships",
-  "follow_ups", "callbacks", "conversations", "ideas", "company_holidays",
+  "follow_ups", "callbacks", "conversations", "ideas", "company_holidays", "hourly_permissions",
 ] as const;
 
 export type DataChange = { table: string; event: string; row: Record<string, unknown> | null; old: Record<string, unknown> | null };
 type Listener = (change: DataChange | null) => void;
 
 const listeners = new Set<{ tables: Set<string> | null; fn: Listener }>();
+let scheduleLocalRefresh: (() => void) | null = null;
 
 function emit(change: DataChange | null) {
   for (const l of listeners) {
@@ -65,9 +66,10 @@ export function onData(tables: readonly string[] | null, fn: Listener): () => vo
 /** Tell the live layer this tab changed something itself (an optimistic write, an RPC). */
 export function announceDataChange(table: string) {
   emit({ table, event: "local", row: null, old: null });
+  scheduleLocalRefresh?.();
 }
 
-const REFRESH_DEBOUNCE_MS = 1200;
+const REFRESH_DEBOUNCE_MS = 400;
 const RESUME_AFTER_MS = 30_000;
 const FALLBACK_POLL_MS = 60_000;
 
@@ -89,13 +91,14 @@ export function LiveDataProvider({ userId }: { userId: string }) {
       if (!alive) return;
       if (document.visibilityState !== "visible") { dirty = true; return; }
       dirty = false;
-      router.refresh();
+      React.startTransition(() => { router.refresh(); });
     };
     const schedule = () => {
       if (document.visibilityState !== "visible") { dirty = true; return; }
       if (timer) clearTimeout(timer);
       timer = setTimeout(refreshNow, REFRESH_DEBOUNCE_MS);
     };
+    scheduleLocalRefresh = schedule;
 
     const onChange = (table: string) => (p: RealtimePostgresChangesPayload<Record<string, unknown>>) => {
       const row = p.new && Object.keys(p.new).length ? (p.new as Record<string, unknown>) : null;
@@ -108,6 +111,10 @@ export function LiveDataProvider({ userId }: { userId: string }) {
       if (poll) return;
       poll = setInterval(() => { if (!connected && document.visibilityState === "visible") { emit(null); refreshNow(); } }, FALLBACK_POLL_MS);
     };
+
+    const { data: { subscription: authSub } } = sb.auth.onAuthStateChange((_event, session) => {
+      if (session?.access_token) sb.realtime.setAuth(session.access_token);
+    });
 
     (async () => {
       // RLS on realtime is evaluated with the token present when the channel joins.
@@ -136,8 +143,10 @@ export function LiveDataProvider({ userId }: { userId: string }) {
 
     return () => {
       alive = false;
+      if (scheduleLocalRefresh === schedule) scheduleLocalRefresh = null;
       if (timer) clearTimeout(timer);
       if (poll) clearInterval(poll);
+      authSub.unsubscribe();
       if (channel) sb.removeChannel(channel);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("online", onOnline);

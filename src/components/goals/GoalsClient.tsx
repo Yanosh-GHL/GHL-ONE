@@ -6,6 +6,7 @@ import { Plus, Target, ListTree, LayoutList, X } from "lucide-react";
 import { Button, Card, CardHeader, EmptyState, PageHeader, Progress, Select, Stat } from "@/components/ui";
 import { useSession } from "@/components/providers/SessionProvider";
 import { useSeen } from "@/components/providers/ActivityProvider";
+import { useServerState } from "@/lib/useServerState";
 import { cn, isAdminRole, isLeadPlus, isManagerPlus } from "@/lib/utils";
 import { GOAL_LEVELS, LEVEL_LABEL, LEVEL_RANK, goalProgress, progressTone, type Goal, type GoalLevel, type GoalTaskLink } from "./lib";
 import { GoalCard } from "./GoalCard";
@@ -27,8 +28,8 @@ export function GoalsClient({ data }: { data: GoalsData }) {
   const { profile, departments, people } = useSession();
   const router = useRouter();
   useSeen("nav:/goals");
-  const [goals, setGoals] = React.useState<Goal[]>(data.goals);
-  const [links, setLinks] = React.useState<GoalTaskLink[]>(data.links);
+  const [goals, setGoals] = useServerState<Goal[]>(data.goals);
+  const [links, setLinks] = useServerState<GoalTaskLink[]>(data.links);
   const [period, setPeriod] = React.useState(data.initialFilter.period);
   const [level, setLevel] = React.useState(data.initialFilter.level);
   const [dept, setDept] = React.useState(data.initialFilter.department);

@@ -6,6 +6,7 @@ import { Check, X, MessageSquareWarning, UserRoundCog, Undo2 } from "lucide-reac
 import { Button, Field, Modal, Textarea, useToast } from "@/components/ui";
 import { PersonPicker } from "@/components/pickers";
 import { useSession } from "@/components/providers/SessionProvider";
+import { announceDataChange } from "@/components/providers/LiveDataProvider";
 import { createClient } from "@/lib/supabase/client";
 import { isAdminRole, type Approval, type ApprovalStatus } from "@/lib/utils";
 
@@ -68,6 +69,7 @@ export function ApprovalActions({ approval, size = "sm", onDone, className }: { 
       mode === "rejected" || mode === "withdraw" ? "info" : "success"
     );
     close();
+    announceDataChange("approvals");
     router.refresh();
     onDone?.();
   }

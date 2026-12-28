@@ -2,25 +2,32 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { CalendarDays, Check, Palmtree, Plus, X, Users, Sparkles } from "lucide-react";
+import { CalendarDays, Check, Clock, Palmtree, Plus, X, Users, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Avatar, Button, Card, CardHeader, EmptyState, PageHeader, Pill, Tabs, Textarea, useToast } from "@/components/ui";
 import { PersonChip } from "@/components/tasks/TaskBits";
 import { useSession } from "@/components/providers/SessionProvider";
 import { Blink, useSeen } from "@/components/providers/ActivityProvider";
-import { APPROVAL_STATUS_TONE, cn, fmtDate, isAdminRole, isLeadPlus, isManagerPlus } from "@/lib/utils";
-import { addDays, dayLabel, istDay } from "@/components/attendance/attendanceUtils";
+import { announceDataChange, onData } from "@/components/providers/LiveDataProvider";
+import { APPROVAL_STATUS_TONE, cn, fmtDate, fmtTime, isAdminRole, isLeadPlus, isManagerPlus } from "@/lib/utils";
+import { addDays, dayLabel, fmtMinutes, istDay } from "@/components/attendance/attendanceUtils";
 import { ApplyLeaveModal } from "./ApplyLeaveModal";
+import { PermissionModal } from "./PermissionModal";
 import { LeaveImpact } from "./LeaveImpact";
 import { HolidaysTab } from "./HolidaysTab";
 import { LeaveRequestCard, type Overlap } from "./LeaveRequestCard";
-import { fmtDays, leaveStatusLabel, leaveWithdrawn, timelineFor, type Balance, type HandoverTask, type Holiday, type LeaveRow, type LeaveType } from "./leaveUtils";
+import { fmtDays, leaveStatusLabel, leaveWithdrawn, timelineFor, type AwayPermissionRow, type Balance, type HandoverTask, type Holiday, type LeaveRow, type LeaveType, type PermissionRow } from "./leaveUtils";
 
 export type LeaveData = {
   balances: Balance[];
   types: LeaveType[];
   mine: LeaveRow[];
   team: LeaveRow[];
+  myPermissions: PermissionRow[];
+  teamPermissions: PermissionRow[];
+  awayPermissions: AwayPermissionRow[];
+  permissionMaxMinutesDay: number;
+  permissionMaxMinutesMonth: number;
   holidays: Holiday[];
   tasks: HandoverTask[];
   canApproveLeave: boolean;
@@ -41,6 +48,9 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
   const showTeam = manager || hr || isLeadPlus(profile.role);
   const [tab, setTab] = React.useState<TabKey>(initialTab === "holidays" ? "holidays" : initialTab === "team" && showTeam ? "team" : "mine");
   const [applyOpen, setApplyOpen] = React.useState(false);
+  const [permOpen, setPermOpen] = React.useState(false);
+  const [permNoteFor, setPermNoteFor] = React.useState<string | null>(null);
+  const [permNote, setPermNote] = React.useState("");
   const [busy, setBusy] = React.useState<string | null>(null);
   const [noteFor, setNoteFor] = React.useState<string | null>(null);
   const [note, setNote] = React.useState("");
@@ -75,6 +85,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
     setNote("");
     if (error) return toast.push(error.message, "danger");
     toast.push(decision === "approved" ? "Leave approved" : "Leave declined", decision === "approved" ? "success" : "info");
+    announceDataChange("leaves");
     router.refresh();
   }
   async function cancel(l: LeaveRow) {
@@ -84,6 +95,34 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
     setBusy(null);
     if (error) return toast.push(error.message, "danger");
     toast.push("Request withdrawn", "info");
+    announceDataChange("leaves");
+    router.refresh();
+  }
+
+  async function decidePermission(p: PermissionRow, decision: "approved" | "rejected", decisionNote?: string) {
+    if (p.status !== "pending" || p.user_id === profile.id) return;
+    setBusy(p.id);
+    const { error } = await createClient()
+      .from("hourly_permissions")
+      .update({ status: decision, decision_note: decisionNote || null })
+      .eq("id", p.id);
+    setBusy(null);
+    setPermNoteFor(null);
+    setPermNote("");
+    if (error) return toast.push(error.message, "danger");
+    toast.push(decision === "approved" ? "Permission approved" : "Permission declined", decision === "approved" ? "success" : "info");
+    announceDataChange("hourly_permissions");
+    router.refresh();
+  }
+
+  async function cancelPermission(p: PermissionRow) {
+    if (!window.confirm("Withdraw this hourly permission request?")) return;
+    setBusy(p.id);
+    const { error } = await createClient().from("hourly_permissions").update({ status: "cancelled" }).eq("id", p.id);
+    setBusy(null);
+    if (error) return toast.push(error.message, "danger");
+    toast.push("Permission withdrawn", "info");
+    announceDataChange("hourly_permissions");
     router.refresh();
   }
 
@@ -95,6 +134,8 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
 
   // Each requester's balances, so the reviewer sees "left after this". Only people allowed to read them get an answer.
   const [balancesBy, setBalancesBy] = React.useState<Record<string, Balance[]>>({});
+  const [balancesTick, setBalancesTick] = React.useState(0);
+  React.useEffect(() => onData(["leaves", "company_holidays"], () => setBalancesTick((t) => t + 1)), []);
   const pendingUsers = [...new Set(pendingTeam.map((l) => l.user_id))].sort().join(",");
   React.useEffect(() => {
     if (!pendingUsers || !showTeam) return;
@@ -107,7 +148,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
       setBalancesBy(next);
     });
     return () => { alive = false; };
-  }, [pendingUsers, showTeam]);
+  }, [pendingUsers, showTeam, balancesTick]);
 
   // Who else in the requester's department is off on overlapping dates (pending or approved).
   const { people } = useSession();
@@ -145,15 +186,24 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
     window.history.replaceState(null, "", `/leave${q.size ? `?${q}` : ""}`);
   }
 
+  const pendingTeamPerms = data.teamPermissions.filter((p) => p.status === "pending" && p.user_id !== profile.id);
+  const canDecidePerm = (p: PermissionRow) => p.status === "pending" && p.user_id !== profile.id && (isManagerPlus(profile.role) || p.manager_id === profile.id);
+  const actionablePerms = pendingTeamPerms.filter(canDecidePerm);
+  const decidedTeamPerms = data.teamPermissions.filter((p) => p.status !== "pending" && p.user_id !== profile.id);
+  const thisMonth = today.slice(0, 7);
+  const usedPermMinutesMonth = data.myPermissions
+    .filter((p) => p.day.startsWith(thisMonth) && (p.status === "approved" || p.status === "pending"))
+    .reduce((a, p) => a + p.duration_minutes, 0);
+
   const tabs: { key: TabKey; label: React.ReactNode; count?: number }[] = [
-    { key: "mine", label: "My requests", count: data.mine.filter((l) => l.status === "pending").length || undefined },
-    ...(showTeam ? [{ key: "team" as const, label: <span className="inline-flex items-center gap-1.5">Team requests <Blink zone="nav:/leave" /></span>, count: actionable.length || undefined }] : []),
+    { key: "mine", label: "My requests", count: (data.mine.filter((l) => l.status === "pending").length + data.myPermissions.filter((p) => p.status === "pending").length) || undefined },
+    ...(showTeam ? [{ key: "team" as const, label: <span className="inline-flex items-center gap-1.5">Team requests <Blink zone="nav:/leave" /></span>, count: (actionable.length + actionablePerms.length) || undefined }] : []),
     { key: "holidays", label: "Holidays" },
   ];
 
   return (
     <div className="page">
-      <PageHeader eyebrow="Workforce" title="Leave" subtitle="Balances, requests and who is away — with handover built in." actions={<Button variant="primary" onClick={() => setApplyOpen(true)}><Plus size={15} /> Apply for leave</Button>} />
+      <PageHeader eyebrow="Workforce" title="Leave" subtitle="Balances, requests and who is away — with handover built in." actions={<div className="flex items-center gap-2 flex-wrap"><Button variant="secondary" onClick={() => setPermOpen(true)}><Clock size={15} /> Request permission</Button><Button variant="primary" onClick={() => setApplyOpen(true)}><Plus size={15} /> Apply for leave</Button></div>} />
 
       {/* Balances */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-[var(--s2)] mb-[var(--s4)] stagger">
@@ -179,32 +229,76 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
           {tab === "holidays" && <HolidaysTab onChanged={() => router.refresh()} />}
 
           {tab === "mine" && (
-            <Card>
-              <CardHeader title="My requests" subtitle={data.mine.length ? `${data.mine.length} request${data.mine.length === 1 ? "" : "s"} this year` : undefined} />
-              {data.mine.length === 0 ? (
-                <EmptyState icon={<Palmtree size={18} />} title="No leave requests yet" hint="Apply above — your manager is notified instantly and you will see each step here." action={<Button size="sm" variant="primary" onClick={() => setApplyOpen(true)}><Plus size={14} /> Apply for leave</Button>} />
-              ) : (
-                <div className="divide-y border-t">
-                  {data.mine.map((l) => (
-                    <div key={l.id} className="px-[var(--s4)] py-3">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: typeOf(l)?.color || "var(--line-strong)" }} />
-                        <span className="text-sm font-medium">{typeName(l)}</span>
-                        <span className="text-sm num text-2">{range(l)}</span>
-                        <span className="text-xs text-muted num">{fmtDays(l.days)}d</span>
-                        {leaveWithdrawn(l) ? <Pill tone="tone-muted">Cancelled</Pill> : <Pill tone={APPROVAL_STATUS_TONE[l.status]}>{leaveStatusLabel(l.status)}</Pill>}
-                        {l.status === "pending" && <Button size="xs" variant="ghost" className="ml-auto" loading={busy === l.id} onClick={() => cancel(l)}>Withdraw</Button>}
+            <>
+              <Card>
+                <CardHeader title="My requests" subtitle={data.mine.length ? `${data.mine.length} request${data.mine.length === 1 ? "" : "s"} this year` : undefined} />
+                {data.mine.length === 0 ? (
+                  <EmptyState icon={<Palmtree size={18} />} title="No leave requests yet" hint="Apply above — your manager is notified instantly and you will see each step here." action={<Button size="sm" variant="primary" onClick={() => setApplyOpen(true)}><Plus size={14} /> Apply for leave</Button>} />
+                ) : (
+                  <div className="divide-y border-t">
+                    {data.mine.map((l) => (
+                      <div key={l.id} className="px-[var(--s4)] py-3">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: typeOf(l)?.color || "var(--line-strong)" }} />
+                          <span className="text-sm font-medium">{typeName(l)}</span>
+                          <span className="text-sm num text-2">{range(l)}</span>
+                          <span className="text-xs text-muted num">{fmtDays(l.days)}d</span>
+                          {leaveWithdrawn(l) ? <Pill tone="tone-muted">Cancelled</Pill> : <Pill tone={APPROVAL_STATUS_TONE[l.status]}>{leaveStatusLabel(l.status)}</Pill>}
+                          {l.status === "pending" && <Button size="xs" variant="ghost" className="ml-auto" loading={busy === l.id} onClick={() => cancel(l)}>Withdraw</Button>}
+                        </div>
+                        {l.note && <div className="text-xs text-muted mt-1">{l.note}</div>}
+                        <Timeline leave={l} requiresHr={!!typeOf(l)?.requires_hr} />
+                        {l.handover && (l.handover as { backup_user_id?: string }).backup_user_id && (
+                          <div className="text-[11px] text-muted mt-1.5 inline-flex items-center gap-1.5"><Users size={11} /> Backup: <PersonChip id={(l.handover as { backup_user_id: string }).backup_user_id} size={14} /> · {((l.handover as { items?: unknown[] }).items || []).length} task(s) handed over{(l.handover as { restored_at?: string }).restored_at ? " · returned" : ""}</div>
+                        )}
                       </div>
-                      {l.note && <div className="text-xs text-muted mt-1">{l.note}</div>}
-                      <Timeline leave={l} requiresHr={!!typeOf(l)?.requires_hr} />
-                      {l.handover && (l.handover as { backup_user_id?: string }).backup_user_id && (
-                        <div className="text-[11px] text-muted mt-1.5 inline-flex items-center gap-1.5"><Users size={11} /> Backup: <PersonChip id={(l.handover as { backup_user_id: string }).backup_user_id} size={14} /> · {((l.handover as { items?: unknown[] }).items || []).length} task(s) handed over{(l.handover as { restored_at?: string }).restored_at ? " · returned" : ""}</div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
+                    ))}
+                  </div>
+                )}
+              </Card>
+
+              <Card>
+                <CardHeader
+                  title={<span className="inline-flex items-center gap-2"><Clock size={15} className="text-muted" /> My hourly permissions</span>}
+                  subtitle={`${fmtMinutes(usedPermMinutesMonth)} used this month of ${fmtMinutes(data.permissionMaxMinutesMonth)}`}
+                  action={<Button size="xs" variant="secondary" onClick={() => setPermOpen(true)}><Plus size={12} /> Request</Button>}
+                />
+                {data.myPermissions.length === 0 ? (
+                  <EmptyState icon={<Clock size={18} />} title="No hourly permissions yet" hint="Need a couple of hours away for an appointment or errand? Request hourly permission without using a full or half-day leave." className="py-[var(--s4)]" />
+                ) : (
+                  <div className="divide-y border-t">
+                    {data.myPermissions.map((p) => (
+                      <div key={p.id} className="px-[var(--s4)] py-2.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-medium num">{dayLabel(p.day)}</span>
+                          <span className="text-sm num text-2">{p.start_time.slice(0, 5)} – {p.end_time.slice(0, 5)}</span>
+                          <Pill tone="tone-info">{fmtMinutes(p.duration_minutes)}</Pill>
+                          <Pill tone={p.status === "cancelled" ? "tone-muted" : APPROVAL_STATUS_TONE[p.status as "pending" | "approved" | "rejected"]}>
+                            {p.status === "cancelled" ? "Cancelled" : leaveStatusLabel(p.status as "pending" | "approved" | "rejected")}
+                          </Pill>
+                          {p.status === "pending" && (
+                            <Button size="xs" variant="ghost" className="ml-auto" loading={busy === p.id} onClick={() => cancelPermission(p)}>Withdraw</Button>
+                          )}
+                        </div>
+                        <div className="mt-1.5 rounded-[var(--radius-sm)] bg-[var(--neutral-bg)] px-2.5 py-1.5 text-sm text-[var(--fg)]">
+                          <span className="text-xs font-medium text-muted mr-1.5">Reason:</span>{p.reason}
+                        </div>
+                        <div className="text-[11px] text-muted mt-1 flex items-center gap-2 flex-wrap">
+                          <span>Requested {fmtDate(p.created_at)} · {fmtTime(p.created_at)}</span>
+                          {p.decided_by && p.decided_at && (
+                            <>
+                              <span>·</span>
+                              <span className="inline-flex items-center gap-1">Decided by <PersonChip id={p.decided_by} size={13} /> on {fmtDate(p.decided_at)} · {fmtTime(p.decided_at)}</span>
+                            </>
+                          )}
+                          {p.decision_note && <span>· Note: {p.decision_note}</span>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            </>
           )}
 
           {tab === "team" && showTeam && (
@@ -239,6 +333,69 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
                         </div>
                       );
                     })}
+                  </div>
+                )}
+              </Card>
+              <Card>
+                <CardHeader
+                  title={<span className="inline-flex items-center gap-2"><Clock size={15} className="text-muted" /> Hourly permissions</span>}
+                  subtitle={actionablePerms.length ? `${actionablePerms.length} awaiting your decision` : `${pendingTeamPerms.length} pending · ${decidedTeamPerms.length} decided`}
+                />
+                {pendingTeamPerms.length === 0 && decidedTeamPerms.length === 0 ? (
+                  <EmptyState title="No hourly permission requests" className="py-[var(--s4)]" />
+                ) : (
+                  <div className="divide-y border-t">
+                    {pendingTeamPerms.map((p) => {
+                      const mine = canDecidePerm(p);
+                      return (
+                        <div key={p.id} className={cn("px-[var(--s4)] py-3 space-y-1.5", !mine && "opacity-75")}>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <PersonChip id={p.user_id} size={20} />
+                            <span className="text-sm font-medium num">{dayLabel(p.day)}</span>
+                            <span className="text-sm num text-2">{p.start_time.slice(0, 5)} – {p.end_time.slice(0, 5)}</span>
+                            <Pill tone="tone-info">{fmtMinutes(p.duration_minutes)}</Pill>
+                            <Pill tone="tone-warn">Pending</Pill>
+                          </div>
+                          <div className="rounded-[var(--radius-sm)] bg-[var(--neutral-bg)] px-2.5 py-1.5 text-sm text-[var(--fg)]">
+                            <span className="text-xs font-medium text-muted mr-1.5">Reason:</span>{p.reason}
+                          </div>
+                          {mine && (
+                            <div className="flex items-center gap-1.5 pt-0.5">
+                              <Button size="xs" variant="success" loading={busy === p.id} onClick={() => decidePermission(p, "approved")}><Check size={12} /> Approve</Button>
+                              <Button size="xs" variant="ghost" disabled={busy === p.id} onClick={() => { setPermNoteFor(permNoteFor === p.id ? null : p.id); setPermNote(""); }}><X size={12} /> Decline</Button>
+                            </div>
+                          )}
+                          {permNoteFor === p.id && (
+                            <div className="mt-1 flex items-end gap-2">
+                              <Textarea value={permNote} onChange={(e) => setPermNote(e.target.value)} placeholder="Tell them why (optional)" style={{ minHeight: 44 }} className="flex-1" />
+                              <Button size="sm" variant="danger" loading={busy === p.id} onClick={() => decidePermission(p, "rejected", permNote.trim() || undefined)}>Decline</Button>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                    {decidedTeamPerms.slice(0, 20).map((p) => (
+                      <div key={p.id} className="px-[var(--s4)] py-2.5 text-sm">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <PersonChip id={p.user_id} size={18} />
+                          <span className="text-xs font-medium num">{dayLabel(p.day)}</span>
+                          <span className="text-xs num text-2">{p.start_time.slice(0, 5)} – {p.end_time.slice(0, 5)}</span>
+                          <Pill tone="tone-info">{fmtMinutes(p.duration_minutes)}</Pill>
+                          <Pill tone={p.status === "cancelled" ? "tone-muted" : APPROVAL_STATUS_TONE[p.status as "pending" | "approved" | "rejected"]}>
+                            {p.status === "cancelled" ? "Cancelled" : leaveStatusLabel(p.status as "pending" | "approved" | "rejected")}
+                          </Pill>
+                        </div>
+                        <div className="mt-1.5 rounded-[var(--radius-sm)] bg-[var(--neutral-bg)] px-2.5 py-1.5 text-sm text-[var(--fg)]">
+                          <span className="text-xs font-medium text-muted mr-1.5">Reason:</span>{p.reason}
+                        </div>
+                        <div className="text-[11px] text-muted mt-0.5 flex items-center gap-2 flex-wrap">
+                          {p.decided_by && p.decided_at && (
+                            <span className="inline-flex items-center gap-1">Decided by <PersonChip id={p.decided_by} size={13} /> on {fmtDate(p.decided_at)} · {fmtTime(p.decided_at)}</span>
+                          )}
+                          {p.decision_note && <span>· {p.decision_note}</span>}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 )}
               </Card>
@@ -287,25 +444,67 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
         </div>
 
         <div className="space-y-[var(--s3)] min-w-0">
-          <TeamStrip leaves={data.team.filter((l) => l.status === "approved")} today={today} typeColor={(l) => typeOf(l)?.color || "var(--warn)"} />
-          <Card>
-            <CardHeader title={<span className="inline-flex items-center gap-2"><Sparkles size={15} className="text-muted" /> Holidays</span>} subtitle={upcomingHolidays.length ? `${upcomingHolidays.length} coming up` : pastHolidays ? "None left this year" : "No holidays published yet"} action={tab !== "holidays" ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => goTab("holidays")}>{hr ? "Manage" : "All"}</button> : undefined} />
-            {upcomingHolidays.length > 0 && (
-              <ul className="px-[var(--s4)] pb-[var(--s4)] space-y-1.5">
-                {upcomingHolidays.map((h) => (
-                  <li key={h.id} className="flex items-center gap-2 text-sm">
-                    <span className="w-[54px] shrink-0 text-xs num text-muted">{dayLabel(h.starts_at.slice(0, 10), { day: "numeric", month: "short" })}</span>
-                    <span className="truncate flex-1">{h.title}</span>
-                    <span className="text-[11px] text-muted">{dayLabel(h.starts_at.slice(0, 10), { weekday: "short" })}</span>
-                  </li>
-                ))}
+          <TeamStrip
+            leaves={[...data.mine, ...data.team].filter((l) => l.status === "approved")}
+            permissions={data.awayPermissions}
+            today={today}
+            typeName={typeName}
+            typeColor={(l) => typeOf(l)?.color || "var(--warn)"}
+          />
+          <Card className="overflow-hidden">
+            <CardHeader
+              title={<span className="inline-flex items-center gap-2"><Sparkles size={15} style={{ color: "var(--holiday)" }} /> Holidays</span>}
+              subtitle={
+                upcomingHolidays.length
+                  ? `${upcomingHolidays.length} coming up`
+                  : pastHolidays
+                    ? `0 upcoming · ${pastHolidays} passed this year`
+                    : "No holidays published yet"
+              }
+              action={tab !== "holidays" ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => goTab("holidays")}>{hr ? "Manage" : "All"}</button> : undefined}
+            />
+            {(upcomingHolidays.length > 0 || pastHolidays > 0) && (
+              <ul className="px-[var(--s4)] pb-[var(--s4)] space-y-2 border-t pt-[var(--s3)]">
+                {(upcomingHolidays.length > 0 ? upcomingHolidays : data.holidays.slice(-5).reverse()).map((h) => {
+                  const dt = h.starts_at.slice(0, 10);
+                  const passed = dt < today;
+                  const [mo, dy] = dayLabel(dt, { month: "short", day: "numeric" }).split(" ");
+                  return (
+                    <li key={h.id} className={cn("flex items-center gap-2.5 text-sm", passed && "opacity-75")}>
+                      <div
+                        className="w-9 h-9 rounded-[var(--radius-sm)] border flex flex-col items-center justify-center shrink-0 leading-none"
+                        style={
+                          passed
+                            ? { background: "var(--neutral-bg)", borderColor: "var(--line-strong)", color: "var(--fg-muted)" }
+                            : { background: "var(--holiday-bg)", borderColor: "var(--holiday)", color: "var(--holiday)" }
+                        }
+                      >
+                        <span className="text-[9px] font-semibold uppercase">{mo}</span>
+                        <span className="text-xs font-bold num mt-0.5">{dy}</span>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-medium truncate">{h.title}</div>
+                        <div className="text-[11px] text-muted">{dayLabel(dt, { weekday: "long" })}</div>
+                      </div>
+                      {passed && <Pill tone="tone-muted">Passed</Pill>}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </Card>
         </div>
       </div>
 
-      <ApplyLeaveModal open={applyOpen} onClose={() => setApplyOpen(false)} types={data.types} balances={data.balances} tasks={data.tasks} onDone={() => { setApplyOpen(false); router.refresh(); }} />
+      <ApplyLeaveModal open={applyOpen} onClose={() => setApplyOpen(false)} types={data.types} balances={data.balances} tasks={data.tasks} onDone={() => { setApplyOpen(false); announceDataChange("leaves"); router.refresh(); }} />
+      <PermissionModal
+        open={permOpen}
+        onClose={() => setPermOpen(false)}
+        maxMinutesDay={data.permissionMaxMinutesDay}
+        maxMinutesMonth={data.permissionMaxMinutesMonth}
+        usedMinutesMonth={usedPermMinutesMonth}
+        onDone={() => { setPermOpen(false); router.refresh(); }}
+      />
     </div>
   );
 }
@@ -328,41 +527,169 @@ function Timeline({ leave, requiresHr }: { leave: LeaveRow; requiresHr: boolean 
   );
 }
 
-/** Three-week strip of approved leave across the team. */
-function TeamStrip({ leaves, today, typeColor }: { leaves: LeaveRow[]; today: string; typeColor: (l: LeaveRow) => string }) {
+function fmtTime12h(t: string) {
+  const [hh, mm] = t.slice(0, 5).split(":").map(Number);
+  if (Number.isNaN(hh) || Number.isNaN(mm)) return t.slice(0, 5);
+  const suffix = hh >= 12 ? "PM" : "AM";
+  const h12 = hh % 12 || 12;
+  return `${h12}:${String(mm).padStart(2, "0")} ${suffix}`;
+}
+
+/** List of approved leaves and approved hourly permissions for today and the next 3 weeks. */
+function TeamStrip({
+  leaves,
+  permissions,
+  today,
+  typeName,
+  typeColor,
+}: {
+  leaves: LeaveRow[];
+  permissions: AwayPermissionRow[];
+  today: string;
+  typeName: (l: LeaveRow) => string;
+  typeColor: (l: LeaveRow) => string;
+}) {
   const { people } = useSession();
-  const days = React.useMemo(() => Array.from({ length: 21 }, (_, i) => addDays(today, i)), [today]);
-  const end = days[20];
-  const rows = React.useMemo(() => {
-    const m = new Map<string, LeaveRow[]>();
+  const [filter, setFilter] = React.useState<"all" | "leave" | "perm">("all");
+  const end = addDays(today, 20);
+
+  const items = React.useMemo(() => {
+    type AwayItem =
+      | { kind: "leave"; id: string; userId: string; name: string; avatar?: string | null; isToday: boolean; sortDate: string; leave: LeaveRow }
+      | { kind: "perm"; id: string; userId: string; name: string; avatar?: string | null; isToday: boolean; sortDate: string; perm: AwayPermissionRow };
+
+    const list: AwayItem[] = [];
     for (const l of leaves) {
       if (l.ends_on < today || l.starts_on > end) continue;
-      if (!m.has(l.user_id)) m.set(l.user_id, []);
-      m.get(l.user_id)!.push(l);
+      const person = people.find((p) => p.id === l.user_id);
+      list.push({
+        kind: "leave",
+        id: `l:${l.id}`,
+        userId: l.user_id,
+        name: person?.full_name || "Employee",
+        avatar: person?.avatar_url,
+        isToday: today >= l.starts_on && today <= l.ends_on,
+        sortDate: l.starts_on < today ? today : l.starts_on,
+        leave: l,
+      });
     }
-    return [...m.entries()].map(([uid, ls]) => ({ uid, ls, person: people.find((p) => p.id === uid) })).sort((a, b) => (a.person?.full_name || "").localeCompare(b.person?.full_name || ""));
-  }, [leaves, today, end, people]);
+    for (const p of permissions) {
+      if (p.day < today || p.day > end) continue;
+      const person = people.find((x) => x.id === p.user_id);
+      list.push({
+        kind: "perm",
+        id: `p:${p.id}`,
+        userId: p.user_id,
+        name: person?.full_name || "Employee",
+        avatar: person?.avatar_url,
+        isToday: p.day === today,
+        sortDate: p.day,
+        perm: p,
+      });
+    }
+    return list.sort((a, b) => Number(b.isToday) - Number(a.isToday) || a.sortDate.localeCompare(b.sortDate) || a.name.localeCompare(b.name));
+  }, [leaves, permissions, today, end, people]);
+
+  const leaveCount = items.filter((x) => x.kind === "leave").length;
+  const permCount = items.filter((x) => x.kind === "perm").length;
+  const visible = filter === "all" ? items : items.filter((x) => x.kind === filter);
+  const todayItems = visible.filter((x) => x.isToday);
+  const upcomingItems = visible.filter((x) => !x.isToday);
+  const uniquePeople = new Set(items.map((x) => x.userId)).size;
+
+  const renderItem = (item: (typeof items)[number]) => {
+    const accent = item.kind === "leave" ? typeColor(item.leave) : "var(--info)";
+    return (
+      <div
+        key={item.id}
+        className="relative rounded-[var(--radius-sm)] border bg-[var(--bg)] pl-3 pr-2.5 py-2 overflow-hidden"
+      >
+        <span className="absolute left-0 top-0 bottom-0 w-1" style={{ background: accent }} />
+        <div className="flex items-center gap-2 min-w-0">
+          <Avatar name={item.name} src={item.avatar} size={22} />
+          <span className="text-sm font-medium truncate flex-1">{item.name}</span>
+          {item.kind === "leave" ? (
+            <span className="text-[11px] font-semibold num px-1.5 py-0.5 rounded bg-[var(--neutral-bg)] text-[var(--fg-2)] shrink-0">
+              {fmtDays(item.leave.days)}d
+            </span>
+          ) : (
+            <span className="text-[11px] font-semibold num px-1.5 py-0.5 rounded tone-info shrink-0">
+              {fmtMinutes(item.perm.duration_minutes)}
+            </span>
+          )}
+        </div>
+        {item.kind === "leave" ? (
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs pl-7 flex-wrap">
+            <span
+              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[var(--radius-sm)] font-medium text-[11px]"
+              style={{ background: `color-mix(in oklab, ${accent} 14%, var(--bg-elev))`, color: accent }}
+            >
+              {typeName(item.leave)}{item.leave.half_day ? " · Half day" : ""}
+            </span>
+            <span className="text-muted num text-[11px]">
+              {dayLabel(item.leave.starts_on, { day: "numeric", month: "short" })}
+              {item.leave.ends_on !== item.leave.starts_on ? ` – ${dayLabel(item.leave.ends_on, { day: "numeric", month: "short" })}` : ""}
+            </span>
+          </div>
+        ) : (
+          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs pl-7 flex-wrap">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium" style={{ color: "var(--info)" }}>
+              <Clock size={11} /> {fmtTime12h(item.perm.start_time)} – {fmtTime12h(item.perm.end_time)}
+            </span>
+            <span className="text-muted num text-[11px]">
+              {item.isToday ? "Today" : dayLabel(item.perm.day, { day: "numeric", month: "short" })}
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <Card>
-      <CardHeader title={<span className="inline-flex items-center gap-2"><CalendarDays size={15} className="text-muted" /> Who&apos;s away</span>} subtitle={rows.length ? `Next 3 weeks · ${rows.length} ${rows.length === 1 ? "person" : "people"}` : "Nobody is away in the next 3 weeks"} />
-      {rows.length > 0 && (
-        <div className="overflow-x-auto px-[var(--s3)] pb-[var(--s3)]">
-          <div className="min-w-[520px]">
-            <div className="grid" style={{ gridTemplateColumns: "120px repeat(21, minmax(0, 1fr))" }}>
-              <div />
-              {days.map((d) => <div key={d} className={cn("text-center text-[9px] num text-muted", d === today && "text-[var(--brand-2)] font-semibold")}>{Number(d.slice(-2))}</div>)}
-              {rows.map((r) => (
-                <React.Fragment key={r.uid}>
-                  <div className="flex items-center gap-1.5 pr-2 py-0.5 min-w-0"><Avatar name={r.person?.full_name} src={r.person?.avatar_url} size={16} /><span className="text-[11px] truncate">{r.person?.full_name?.split(" ")[0] || "—"}</span></div>
-                  {days.map((d) => {
-                    const l = r.ls.find((x) => d >= x.starts_on && d <= x.ends_on);
-                    return <div key={d} className="py-0.5 px-px"><div className="h-4 rounded-sm" style={{ background: l ? typeColor(l) : "var(--bg-sunken)", opacity: l ? (l.half_day ? 0.5 : 0.9) : 1 }} title={l ? `${r.person?.full_name}: ${fmtDate(l.starts_on)} – ${fmtDate(l.ends_on)}` : undefined} /></div>;
-                  })}
-                </React.Fragment>
-              ))}
-            </div>
+      <CardHeader
+        title={<span className="inline-flex items-center gap-2"><CalendarDays size={15} className="text-muted" /> Who&apos;s away</span>}
+        subtitle={items.length ? `${uniquePeople} ${uniquePeople === 1 ? "person" : "people"} · ${leaveCount} leave · ${permCount} permission` : "Nobody is away in the next 3 weeks"}
+      />
+      {items.length > 0 && (
+        <div className="px-[var(--s3)] pb-[var(--s3)] space-y-2.5 border-t pt-[var(--s2)]">
+          <div className="inline-flex rounded-[var(--radius-sm)] border overflow-hidden w-full" role="group" aria-label="Filter who is away">
+            {([
+              ["all", `All (${items.length})`],
+              ["leave", `Leave (${leaveCount})`],
+              ["perm", `Permissions (${permCount})`],
+            ] as const).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setFilter(k)}
+                className={cn(
+                  "flex-1 h-7 text-[11px] transition-colors",
+                  filter === k ? "bg-[var(--brand)] text-white font-medium" : "bg-[var(--bg)] text-muted hover:text-[var(--fg)]"
+                )}
+              >
+                {lbl}
+              </button>
+            ))}
           </div>
+          {visible.length === 0 ? (
+            <div className="text-xs text-muted text-center py-3">Nothing in this filter</div>
+          ) : (
+            <div className="space-y-3 max-h-[420px] overflow-y-auto pr-0.5">
+              {todayItems.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="eyebrow text-[10px] px-0.5">Today</div>
+                  <div className="space-y-1.5">{todayItems.map(renderItem)}</div>
+                </div>
+              )}
+              {upcomingItems.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="eyebrow text-[10px] px-0.5">Upcoming (next 3 weeks)</div>
+                  <div className="space-y-1.5">{upcomingItems.map(renderItem)}</div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       )}
     </Card>

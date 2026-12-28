@@ -24,6 +24,9 @@ const NUMBERS: { key: NumKey; label: string; hint: string; group: string; min?: 
   { key: "idle_hours", label: "Operational inactivity after (hours)", hint: "Clocked in but no task / message / attendance / focus activity — never device telemetry", group: "Nudges", min: 1 },
   { key: "auto_checkout_after_minutes", label: "Auto check-out grace (minutes)", hint: "Close an open day this long after shift end (or after “working until”), never past the next shift start. The time recorded is the last evidence: a “still working” confirmation, else last activity up to shift end", group: "Automation" },
   { key: "overtime_min_minutes", label: "Minimum overtime (minutes)", hint: "Worked time beyond the shift length is recorded as overtime when at least this much; never from a guessed check-out", group: "Day rules", min: 0 },
+  { key: "permission_max_per_day", label: "Max hourly permissions per day", hint: "Maximum separate permission requests allowed on one day", group: "Day rules", min: 1 },
+  { key: "permission_max_minutes_day", label: "Max permission minutes per day", hint: "Above this, employees should apply for a half-day leave", group: "Day rules", min: 30 },
+  { key: "permission_max_minutes_month", label: "Monthly permission allowance (minutes)", hint: "Total paid/allowed hourly permission minutes per month", group: "Day rules", min: 0 },
   { key: "access_events_retention_days", label: "Access log retention (days)", hint: "Who-viewed-what records older than this are purged nightly", group: "Automation", min: 7 },
 ];
 const BOOLS: { key: BoolKey; label: string; hint: string; group: string }[] = [
@@ -65,13 +68,22 @@ export function SettingsTab({ initial }: { initial: AttendanceSettings }) {
                 <Switch key={b.key} on={s[b.key]} onChange={(v) => setS((x) => ({ ...x, [b.key]: v }))} label={b.label} hint={b.hint} />
               ))}
               {g === "Day rules" && (
-                <Field label="Who can see shared check-in locations" hint="Only pins the person chose to share on a specific check-in">
-                  <Select value={s.show_location_to} onChange={(e) => setS((x) => ({ ...x, show_location_to: e.target.value }))}>
-                    <option value="self">Only the person</option>
-                    <option value="self_hr">Person + HR</option>
-                    <option value="self_manager_hr">Person + manager + HR</option>
-                  </Select>
-                </Field>
+                <>
+                  <Field label="Hourly permission salary policy" hint="How approved hourly permission time is treated in the pay summary">
+                    <Select value={s.permission_policy} onChange={(e) => setS((x) => ({ ...x, permission_policy: e.target.value }))}>
+                      <option value="paid">Paid (no deduction)</option>
+                      <option value="deduct_excess">Deduct excess above monthly allowance</option>
+                      <option value="unpaid">Unpaid (report all permission minutes for deduction)</option>
+                    </Select>
+                  </Field>
+                  <Field label="Who can see shared check-in locations" hint="Only pins the person chose to share on a specific check-in">
+                    <Select value={s.show_location_to} onChange={(e) => setS((x) => ({ ...x, show_location_to: e.target.value }))}>
+                      <option value="self">Only the person</option>
+                      <option value="self_hr">Person + HR</option>
+                      <option value="self_manager_hr">Person + manager + HR</option>
+                    </Select>
+                  </Field>
+                </>
               )}
             </div>
           </Card>

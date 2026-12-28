@@ -3,6 +3,8 @@ import type { Tables } from "@/lib/utils";
 
 export type LeaveType = Tables<"leave_types">;
 export type LeaveRow = Tables<"leaves">;
+export type PermissionRow = Tables<"hourly_permissions">;
+export type AwayPermissionRow = Database["public"]["Functions"]["whos_away_permissions"]["Returns"][number];
 export type Balance = Database["public"]["Functions"]["my_leave_balances"]["Returns"][number];
 export type Holiday = Pick<Tables<"calendar_events">, "id" | "title" | "starts_at" | "ends_at" | "description">;
 export type HandoverTask = { id: string; title: string; due_date: string | null; priority: string };

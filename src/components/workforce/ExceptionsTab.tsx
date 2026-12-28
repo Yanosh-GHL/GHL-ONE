@@ -8,6 +8,7 @@ import { Button, Card, CardHeader, EmptyState, Field, Input, Modal, Pill, Select
 import { DepartmentPicker } from "@/components/pickers";
 import { useSession } from "@/components/providers/SessionProvider";
 import { Blink } from "@/components/providers/ActivityProvider";
+import { announceDataChange, onData } from "@/components/providers/LiveDataProvider";
 import { cn } from "@/lib/utils";
 import { ATT_STATUS_LABEL, CORRECTABLE_STATUSES, addDays, dayLabel, fmtMinutes } from "@/components/attendance/attendanceUtils";
 import { EXCEPTION_KINDS, EXCEPTION_LABEL, EXCEPTION_TONE, type ExceptionRow, type PatternRow } from "./lib";
@@ -62,6 +63,15 @@ export function ExceptionsTab({ today, canCorrect }: { today: string; canCorrect
   const [target, setTarget] = React.useState<Target | null>(null);
   const key = JSON.stringify([from, to, dept, tick]);
   const loading = !loaded || loaded.key !== key;
+
+  React.useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const off = onData(["attendance_days", "attendance_events", "leaves", "company_holidays"], () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(() => setTick((v) => v + 1), 300);
+    });
+    return () => { off(); if (t) clearTimeout(t); };
+  }, []);
 
   React.useEffect(() => {
     if (!from || !to || from > to) return;
@@ -184,7 +194,7 @@ export function ExceptionsTab({ today, canCorrect }: { today: string; canCorrect
         <div className="px-[var(--s4)] py-[var(--s3)] border-t text-[11px] text-muted flex items-start gap-1.5"><Eye size={12} className="shrink-0 mt-0.5" /> Each person sees exactly the same exceptions about themselves in their Privacy Center and attendance page. Talk to people before drawing conclusions — this is a prompt, not a verdict.</div>
       </Card>
 
-      <CorrectModal target={target} onClose={() => setTarget(null)} onDone={() => setTick((t) => t + 1)} />
+      <CorrectModal target={target} onClose={() => setTarget(null)} onDone={() => { announceDataChange("attendance_days"); setTick((t) => t + 1); }} />
     </div>
   );
 }

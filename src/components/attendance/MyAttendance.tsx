@@ -23,6 +23,7 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   who does not see those colours apart), so every status also carries its own glyph — on the calendar
   cell and in the legend.
 */
+type PermRow = { id: string; day: string; start_time: string; end_time: string; duration_minutes: number; reason: string };
 const ATT_STATUS_ICON: Record<string, LucideIcon> = {
   present: Check, late: Clock, remote: House, wfh: House, field: MapPin, travel: Plane, training: GraduationCap,
   half_day: Contrast, leave: TreePalm, absent: X, holiday: PartyPopper,
@@ -88,6 +89,13 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
   }, [month, bounds.from, bounds.to, version, toast]);
 
   React.useEffect(() => onAttendanceChange(profile.id, () => setVersion((v) => v + 1)), [profile.id]);
+  React.useEffect(() => onData(["leaves"], (change) => {
+    if (change && change.event !== "local") {
+      const row = change.row || change.old;
+      if (row && row.user_id && row.user_id !== profile.id) return;
+    }
+    setVersion((v) => v + 1);
+  }), [profile.id]);
 
   /*
     The selected day's exceptions, so the detail can say HOW late ("Late (1h 14m)") and whether an early
@@ -139,6 +147,31 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
   const [holidayRows, setHolidayRows] = React.useState<{ month: string; byDay: Record<string, string> } | null>(null);
   const [holidayTick, setHolidayTick] = React.useState(0);
   React.useEffect(() => onData(["company_holidays"], () => setHolidayTick((v) => v + 1)), []);
+  const [permRows, setPermRows] = React.useState<{ month: string; byDay: Record<string, PermRow[]> } | null>(null);
+  const [permTick, setPermTick] = React.useState(0);
+  React.useEffect(() => onData(["hourly_permissions"], () => setPermTick((v) => v + 1)), []);
+  React.useEffect(() => {
+    let alive = true;
+    createClient()
+      .from("hourly_permissions")
+      .select("id,day,start_time,end_time,duration_minutes,reason")
+      .eq("user_id", profile.id)
+      .eq("status", "approved")
+      .gte("day", bounds.from)
+      .lte("day", bounds.to)
+      .order("start_time")
+      .then(({ data }) => {
+        if (!alive) return;
+        const byDay: Record<string, PermRow[]> = {};
+        for (const r of (data || []) as PermRow[]) {
+          if (!byDay[r.day]) byDay[r.day] = [];
+          byDay[r.day].push(r);
+        }
+        setPermRows({ month, byDay });
+      });
+    return () => { alive = false; };
+  }, [month, bounds.from, bounds.to, profile.id, version, permTick]);
+  const permsOf = (day: string): PermRow[] => (permRows && permRows.month === month ? permRows.byDay[day] || [] : []);
   React.useEffect(() => {
     let alive = true;
     createClient().from("company_holidays").select("day,name").gte("day", bounds.from).lte("day", bounds.to).then(({ data }) => {
@@ -304,6 +337,12 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
               </div>
             )}
             {holidayOf(sel.day) && <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-holiday"><PartyPopper size={13} className="shrink-0 mt-0.5" /><span>{holidayOf(sel.day)} was a company holiday{sel.status === "absent" ? " — this day is never counted as unpaid." : " — you worked, so it is recorded as worked."}</span></div>}
+            {permsOf(sel.day).map((p) => (
+              <div key={p.id} className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-info">
+                <Clock size={13} className="shrink-0 mt-0.5" />
+                <span>Approved permission: <b>{p.start_time.slice(0, 5)}–{p.end_time.slice(0, 5)}</b> ({fmtMinutes(p.duration_minutes)}) — {p.reason}</span>
+              </div>
+            ))}
             {sel.corrected_by && <div className="text-xs rounded-[var(--radius-sm)] p-2 tone-info"><ShieldCheck size={12} className="inline mr-1" /> Corrected by a manager{sel.correction_note ? `: ${sel.correction_note}` : "."}</div>}
           </div>
         )}
@@ -361,19 +400,34 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                     const st = statusOf(day, d);
                     const color = st ? ATT_STATUS_COLOR[st.status] || "var(--line-strong)" : undefined;
                     const Icon = st ? ATT_STATUS_ICON[st.status] : undefined;
+                    const dayPerms = permsOf(day);
+                    const permMins = dayPerms.reduce((a, p) => a + p.duration_minutes, 0);
                     const inferredTitle = !d && st ? (st.status === "holiday" ? `${dayLabel(day)} · Company holiday — ${holidayOf(day)}` : st.status === "leave" ? `${dayLabel(day)} · On leave (approved)` : `${dayLabel(day)} · Absent — no clock-in on a working day`) : null;
+                    const label: { text: string; color?: string } | null =
+                      d?.missing_checkout && day !== today ? { text: "Missing Check-out", color: "var(--warn)" }
+                      : st?.status === "holiday" ? { text: "Holiday", color }
+                      : st?.status === "absent" ? { text: "Absent", color }
+                      : st?.status === "leave" ? { text: "On Leave", color }
+                      : st?.status === "late" || (d?.late && d.status !== "late") ? { text: "Late", color: "var(--late)" }
+                      : st?.status === "remote" || st?.status === "wfh" ? { text: "Remote", color }
+                      : st?.status === "half_day" ? { text: "Half Day", color }
+                      : st?.status === "field" || st?.status === "travel" || st?.status === "training" ? { text: "Field", color }
+                      : permMins > 0 ? { text: `Perm · ${fmtMinutes(permMins)}`, color: "var(--info)" }
+                      : weekend && !d && !holidayOf(day) ? { text: "Week Off" }
+                      : null;
                     return (
                       <button
                         key={day}
                         type="button"
                         onClick={() => openDay(day)}
                         aria-pressed={selected === day}
-                        className={cn("relative aspect-square min-h-[34px] rounded-[var(--radius-sm)] border text-xs num flex items-center justify-center transition-transform hover:scale-[1.04]", day === today && "ring-2 ring-[var(--brand-2)]", selected === day && "border-[var(--fg)]", future && "opacity-40", weekend && !d && "sunken text-muted")}
+                        className={cn("relative aspect-square min-h-[34px] rounded-[var(--radius-sm)] border text-xs num flex flex-col items-center justify-center gap-0.5 transition-transform hover:scale-[1.04]", day === today && "ring-2 ring-[var(--brand-2)]", selected === day && "border-[var(--fg)]", future && "opacity-40", weekend && !d && "sunken text-muted")}
                         style={color ? { background: `color-mix(in oklab, ${color} ${st?.status === "absent" ? 22 : 30}%, var(--bg-elev))`, borderColor: color } : undefined}
                         title={inferredTitle ? inferredTitle : d ? `${dayLabel(day)} · ${ATT_STATUS_LABEL[d.status] || d.status}${d.absence_reason ? ` (${absenceText(d.absence_reason, d.absence_note)})` : ""}${d.late && d.status !== "late" ? " · late" : ""} · ${fmtMinutes(d.minutes_worked)}` : dayLabel(day)}
                         aria-label={d ? `${dayLabel(day)}, ${ATT_STATUS_LABEL[d.status] || d.status}${d.late && d.status !== "late" ? ", late" : ""}` : st ? `${dayLabel(day)}, ${ATT_STATUS_LABEL[st.status]}` : dayLabel(day)}
                       >
-                        {Number(day.slice(-2))}
+                        <span>{Number(day.slice(-2))}</span>
+                        {label && <span className="text-[9px] sm:text-[10px] font-medium leading-tight tracking-tight max-w-full px-1 truncate" style={label.color ? { color: label.color } : undefined}>{label.text}</span>}
                         {Icon && <Icon size={9} strokeWidth={2.5} className="absolute bottom-0.5 left-0.5" style={{ color }} aria-hidden />}
                         {d?.late && d.status !== "late" && <Clock size={9} strokeWidth={2.5} className="absolute top-0.5 right-0.5" style={{ color: "var(--late)" }} aria-hidden />}
                         {d?.missing_checkout && day !== today && <AlertTriangle size={9} className="absolute bottom-0.5 right-0.5 text-warn" aria-hidden />}

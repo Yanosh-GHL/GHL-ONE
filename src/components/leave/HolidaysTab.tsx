@@ -6,7 +6,7 @@ import { CalendarPlus, ChevronLeft, ChevronRight, PartyPopper, Pencil, Trash2 } 
 import { createClient } from "@/lib/supabase/client";
 import { Button, Card, CardHeader, EmptyState, Field, Input, Modal, Pill, Skeleton, Textarea, useToast } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { onData } from "@/components/providers/LiveDataProvider";
+import { announceDataChange, onData } from "@/components/providers/LiveDataProvider";
 import { dayLabel, isoWeekday, istDay } from "@/components/attendance/attendanceUtils";
 import { MAX_RANGE_DAYS, datesBetween, summariseImpact, untilLabel, type CompanyHoliday, type HolidayImpact } from "./holidayUtils";
 
@@ -55,7 +55,7 @@ export function HolidaysTab({ onChanged }: { onChanged?: () => void } = {}) {
   const rows = loaded && loaded.year === year ? loaded.rows : null;
   // Somebody else (another HR person, another tab) changed the list: reload it.
   React.useEffect(() => onData(["company_holidays"], () => setVersion((v) => v + 1)), []);
-  const refresh = () => { setVersion((v) => v + 1); onChanged?.(); };
+  const refresh = () => { setVersion((v) => v + 1); announceDataChange("company_holidays"); onChanged?.(); };
 
   React.useEffect(() => {
     let alive = true;

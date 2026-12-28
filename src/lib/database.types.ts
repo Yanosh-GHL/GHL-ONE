@@ -6498,6 +6498,60 @@ export type Database = {
           },
         ]
       }
+      hourly_permissions: {
+        Row: {
+          created_at: string
+          day: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          duration_minutes: number
+          end_time: string
+          id: string
+          manager_id: string | null
+          org_id: string
+          reason: string
+          start_time: string
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          day: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          duration_minutes?: number
+          end_time: string
+          id?: string
+          manager_id?: string | null
+          org_id: string
+          reason: string
+          start_time: string
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          day?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          duration_minutes?: number
+          end_time?: string
+          id?: string
+          manager_id?: string | null
+          org_id?: string
+          reason?: string
+          start_time?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       ideas: {
         Row: {
           author_id: string | null
@@ -15751,6 +15805,17 @@ export type Database = {
       }
       workflow_release_step: { Args: { p_step: string }; Returns: undefined }
       workflow_run_starter: { Args: { p_run: string }; Returns: string }
+      whos_away_permissions: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          day: string
+          duration_minutes: number
+          end_time: string
+          id: string
+          start_time: string
+          user_id: string
+        }[]
+      }
       workforce_live: { Args: never; Returns: Json }
       workload: {
         Args: never

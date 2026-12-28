@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button, Field, Input, Textarea, useToast } from "@/components/ui";
 import { PersonPicker, PriorityPicker, ProjectPicker, DepartmentPicker } from "@/components/pickers";
 import { useSession } from "@/components/providers/SessionProvider";
+import { announceDataChange } from "@/components/providers/LiveDataProvider";
 import { AssigneeLoadPill, type LoadInfo } from "@/components/tasks/TaskGovernance";
 import type { TaskPriority } from "@/lib/utils";
 
@@ -76,6 +77,7 @@ export function QuickTaskForm({ defaults = {}, onCreated, onCancel, compact }: {
       return;
     }
     toast.push("Task created", "success");
+    announceDataChange("tasks");
     router.refresh();
     onCreated?.(data.id);
   }

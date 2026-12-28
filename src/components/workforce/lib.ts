@@ -48,11 +48,13 @@ export type AttendanceSettings = {
   short_day_minutes: number; early_leave_minutes: number; max_break_minutes_day: number; break_alert_manager_multiplier: number; daily_summary: boolean; weekly_summary: boolean;
   idle_hours: number; employee_alerts: boolean; show_location_to: string; access_events_retention_days: number;
   checkout_followup_minutes: number; checkout_max_followups: number; checkout_final_notice_minutes: number; overtime_min_minutes: number;
+  permission_max_per_day: number; permission_max_minutes_day: number; permission_max_minutes_month: number; permission_policy: string;
 };
 export const DEFAULT_SETTINGS: AttendanceSettings = {
   grace_minutes: 15, not_in_alert_minutes: 45, checkout_reminder_minutes: 15, auto_checkout: true, auto_checkout_after_minutes: 240, short_day_minutes: 360, early_leave_minutes: 30,
   max_break_minutes_day: 75, break_alert_manager_multiplier: 2, daily_summary: true, weekly_summary: true, idle_hours: 3, employee_alerts: true, show_location_to: "self_hr", access_events_retention_days: 180,
   checkout_followup_minutes: 60, checkout_max_followups: 3, checkout_final_notice_minutes: 30, overtime_min_minutes: 15,
+  permission_max_per_day: 2, permission_max_minutes_day: 180, permission_max_minutes_month: 360, permission_policy: "paid",
 };
 export function parseSettings(j: Json | null | undefined): AttendanceSettings {
   const o = j && typeof j === "object" && !Array.isArray(j) ? (j as Record<string, Json | undefined>) : {};
@@ -65,6 +67,9 @@ export function parseSettings(j: Json | null | undefined): AttendanceSettings {
     show_location_to: typeof o.show_location_to === "string" ? o.show_location_to : DEFAULT_SETTINGS.show_location_to, access_events_retention_days: n("access_events_retention_days"),
     checkout_followup_minutes: n("checkout_followup_minutes"), checkout_max_followups: n("checkout_max_followups"),
     checkout_final_notice_minutes: n("checkout_final_notice_minutes"), overtime_min_minutes: n("overtime_min_minutes"),
+    permission_max_per_day: n("permission_max_per_day"), permission_max_minutes_day: n("permission_max_minutes_day"),
+    permission_max_minutes_month: n("permission_max_minutes_month"),
+    permission_policy: typeof o.permission_policy === "string" ? o.permission_policy : DEFAULT_SETTINGS.permission_policy,
   };
 }
 

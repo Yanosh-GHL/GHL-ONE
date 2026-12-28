@@ -7,6 +7,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Avatar, Card, CardHeader, EmptyState, Pill, Stat } from "@/components/ui";
 import { useSession } from "@/components/providers/SessionProvider";
 import { Blink } from "@/components/providers/ActivityProvider";
+import { onData } from "@/components/providers/LiveDataProvider";
 import { DeptStatusPill } from "@/components/admin/AdminBits";
 import { TeamBoard } from "@/components/attendance/TeamBoard";
 import { ago, cn } from "@/lib/utils";
@@ -56,12 +57,13 @@ export function LiveTab({ initial, board, today }: { initial: WorkforceLiveData 
     setBusy(false);
   }, []);
 
-  // 60s polling + realtime on attendance events (RLS-filtered; token set so the join is evaluated as the user).
+  // 60s polling + realtime on attendance, leave, and holiday changes (RLS-filtered; token set so the join is evaluated as the user).
   React.useEffect(() => {
     const supabase = createClient();
     let timer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
-    const bump = () => { if (timer) clearTimeout(timer); timer = setTimeout(() => { refresh(); }, 900); };
+    const bump = () => { if (timer) clearTimeout(timer); timer = setTimeout(() => { refresh(); }, 400); };
+    const offData = onData(["attendance_events", "attendance_days", "leaves", "company_holidays"], bump);
     const ch = supabase.channel(`workforce-live-${Math.random().toString(36).slice(2, 8)}`).on("postgres_changes", { event: "INSERT", schema: "public", table: "attendance_events" }, bump);
     supabase.auth.getSession().then(({ data }) => {
       if (cancelled) return;
@@ -71,7 +73,7 @@ export function LiveTab({ initial, board, today }: { initial: WorkforceLiveData 
     const poll = setInterval(() => { refresh(); }, 60_000);
     const onVis = () => { if (document.visibilityState === "visible") refresh(); };
     document.addEventListener("visibilitychange", onVis);
-    return () => { cancelled = true; if (timer) clearTimeout(timer); clearInterval(poll); supabase.removeChannel(ch); document.removeEventListener("visibilitychange", onVis); };
+    return () => { cancelled = true; if (timer) clearTimeout(timer); offData(); clearInterval(poll); supabase.removeChannel(ch); document.removeEventListener("visibilitychange", onVis); };
   }, [refresh]);
 
   if (!live || live.error) {

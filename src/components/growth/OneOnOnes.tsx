@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Avatar, Button, Card, CardHeader, EmptyState, Field, Input, Modal, PageHeader, Pill, Select, Tabs, useToast } from "@/components/ui";
 import { useSession } from "@/components/providers/SessionProvider";
 import { useSeen } from "@/components/providers/ActivityProvider";
+import { useServerState } from "@/lib/useServerState";
 import { PersonChip } from "@/components/tasks/TaskBits";
 import { cn, fmtDate, fmtTime, relDate, type Profile } from "@/lib/utils";
 import { RECURRENCE_LABEL, asActions, asAgenda, fromLocalInput, toLocalInput, type OneOnOneRow } from "./lib";
@@ -22,7 +23,7 @@ export function OneOnOnes({ data }: { data: OneOnOnesData }) {
   const { profile } = useSession();
   const router = useRouter();
   useSeen("nav:/one-on-ones");
-  const [sessions, setSessions] = React.useState<OneOnOneRow[]>(data.sessions);
+  const [sessions, setSessions] = useServerState<OneOnOneRow[]>(data.sessions);
   const [openId, setOpenId] = React.useState<string | null>(data.openId || null);
   const [schedule, setSchedule] = React.useState<{ employeeId: string } | null>(data.openNew ? { employeeId: data.withId } : null);
   const isManager = data.reports.length > 0;
