@@ -36,22 +36,6 @@ export type LeaveData = {
 
 type TabKey = "mine" | "team" | "holidays";
 
-/** A section title that sits above its card, with a coloured icon so the sections are easy to tell apart. */
-function SectionHeading({ icon, tone, title, subtitle, action }: { icon: React.ReactNode; tone: string; title: string; subtitle: string; action?: React.ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-1">
-      <div className="flex items-center gap-2.5 min-w-0">
-        <span className={cn("w-9 h-9 rounded-[var(--radius-sm)] flex items-center justify-center shrink-0", tone)}>{icon}</span>
-        <div className="min-w-0">
-          <h2 className="h2 truncate">{title}</h2>
-          <div className="text-xs text-muted">{subtitle}</div>
-        </div>
-      </div>
-      {action}
-    </div>
-  );
-}
-
 export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?: string }) {
   const { profile } = useSession();
   const router = useRouter();
@@ -319,51 +303,45 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
 
           {tab === "team" && showTeam && (
             <>
-              <section className="space-y-[var(--s2)]">
-                <SectionHeading
-                  icon={<CalendarDays size={18} />}
-                  tone="tone-warn"
+              <Card>
+                <CardHeader
                   title="Awaiting a decision"
                   subtitle={actionable.length ? `${actionable.length} for you` : pendingTeam.length ? `${pendingTeam.length} pending elsewhere` : "Nothing pending"}
                 />
-                <Card className="border-[var(--line-strong)]! shadow-[var(--shadow)]!">
-                  {pendingTeam.length === 0 ? (
-                    <EmptyState title="No pending requests" className="py-[var(--s4)]" />
-                  ) : (
-                    <div className="p-[var(--s3)] space-y-[var(--s3)]">
-                      {pendingTeam.map((l) => {
-                        const s = stage(l);
-                        const mine = canDecide(l);
-                        return (
-                          <div key={l.id} className={cn(!mine && "opacity-70")}>
-                            <LeaveRequestCard leave={l} type={typeOf(l)} balance={balancesBy[l.user_id]?.find((x) => x.leave_type_id === l.leave_type_id)} overlaps={overlapsFor(l)} stage={s} reasonPrivate={reasonPrivate(l)} viewerDecides={s === "manager" ? l.manager_id === profile.id : mine}>
-                              {mine && (
-                                <div className="flex items-center gap-1 flex-wrap pt-0.5">
-                                  <Button size="xs" variant="success" loading={busy === l.id} onClick={() => decide(l, "approved")}><Check size={12} /> Approve</Button>
-                                  <Button size="xs" variant="ghost" disabled={busy === l.id} onClick={() => { setNoteFor(noteFor === l.id ? null : l.id); setNote(""); }}><X size={12} /> Decline</Button>
-                                  <Button size="xs" variant={impactFor === l.id ? "primary" : "secondary"} onClick={() => setImpactFor(impactFor === l.id ? null : l.id)} title="Coverage collisions and what depends on this person"><Sparkles size={12} /> What breaks?</Button>
-                                </div>
-                              )}
-                              {impactFor === l.id && <LeaveImpact leaveId={l.id} userId={l.user_id} from={l.starts_on} to={l.ends_on} />}
-                              {noteFor === l.id && (
-                                <div className="mt-1 flex items-end gap-2">
-                                  <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Tell them why (optional)" style={{ minHeight: 44 }} className="flex-1" />
-                                  <Button size="sm" variant="danger" loading={busy === l.id} onClick={() => decide(l, "rejected", note.trim() || undefined)}>Decline</Button>
-                                </div>
-                              )}
-                            </LeaveRequestCard>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </Card>
-              </section>
-              <div className="mt-[var(--s5)]! grid grid-cols-1 xl:grid-cols-2 gap-[var(--s4)] items-start">
-                <div className="min-w-0 space-y-[var(--s2)]">
-                  <SectionHeading
-                    icon={<Palmtree size={18} />}
-                    tone="tone-success"
+                {pendingTeam.length === 0 ? (
+                  <EmptyState title="No pending requests" className="py-[var(--s4)]" />
+                ) : (
+                  <div className="p-[var(--s3)] space-y-[var(--s3)] border-t">
+                    {pendingTeam.map((l) => {
+                      const s = stage(l);
+                      const mine = canDecide(l);
+                      return (
+                        <div key={l.id} className={cn(!mine && "opacity-70")}>
+                          <LeaveRequestCard leave={l} type={typeOf(l)} balance={balancesBy[l.user_id]?.find((x) => x.leave_type_id === l.leave_type_id)} overlaps={overlapsFor(l)} stage={s} reasonPrivate={reasonPrivate(l)} viewerDecides={s === "manager" ? l.manager_id === profile.id : mine}>
+                            {mine && (
+                              <div className="flex items-center gap-1 flex-wrap pt-0.5">
+                                <Button size="xs" variant="success" loading={busy === l.id} onClick={() => decide(l, "approved")}><Check size={12} /> Approve</Button>
+                                <Button size="xs" variant="ghost" disabled={busy === l.id} onClick={() => { setNoteFor(noteFor === l.id ? null : l.id); setNote(""); }}><X size={12} /> Decline</Button>
+                                <Button size="xs" variant={impactFor === l.id ? "primary" : "secondary"} onClick={() => setImpactFor(impactFor === l.id ? null : l.id)} title="Coverage collisions and what depends on this person"><Sparkles size={12} /> What breaks?</Button>
+                              </div>
+                            )}
+                            {impactFor === l.id && <LeaveImpact leaveId={l.id} userId={l.user_id} from={l.starts_on} to={l.ends_on} />}
+                            {noteFor === l.id && (
+                              <div className="mt-1 flex items-end gap-2">
+                                <Textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Tell them why (optional)" style={{ minHeight: 44 }} className="flex-1" />
+                                <Button size="sm" variant="danger" loading={busy === l.id} onClick={() => decide(l, "rejected", note.trim() || undefined)}>Decline</Button>
+                              </div>
+                            )}
+                          </LeaveRequestCard>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </Card>
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-[var(--s3)] items-start">
+                <Card>
+                  <CardHeader
                     title={decidedFilter === "approved" ? "Approved leave" : decidedFilter === "rejected" ? "Declined leave" : "Leave history"}
                     subtitle={`${decidedAll.length} request${decidedAll.length === 1 ? "" : "s"}`}
                     action={
@@ -385,90 +363,84 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
                       </div>
                     }
                   />
-                  <Card className="border-[var(--line-strong)]! shadow-[var(--shadow)]!">
-                    {decidedTeam.length === 0 ? <EmptyState title="Nothing yet" className="py-[var(--s4)]" /> : (
-                      <div className="p-[var(--s3)] space-y-[var(--s3)]">
-                        {decidedTeam.map((l) => (
-                          <LeaveRequestCard key={l.id} leave={l} type={typeOf(l)} reasonPrivate={reasonPrivate(l)} compact />
-                        ))}
-                        {decidedAll.length > decidedTeam.length && (
-                          <button
-                            type="button"
-                            onClick={() => setShowAllDecided(true)}
-                            className="w-full text-center text-xs text-muted hover:text-[var(--fg)] py-1.5"
-                          >
-                            Show all {decidedAll.length}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </Card>
-                </div>
-                <div className="min-w-0 space-y-[var(--s2)]">
-                  <SectionHeading
-                    icon={<Clock size={18} />}
-                    tone="tone-info"
+                  {decidedTeam.length === 0 ? <EmptyState title="Nothing yet" className="py-[var(--s4)]" /> : (
+                    <div className="p-[var(--s3)] space-y-[var(--s3)] border-t">
+                      {decidedTeam.map((l) => (
+                        <LeaveRequestCard key={l.id} leave={l} type={typeOf(l)} reasonPrivate={reasonPrivate(l)} compact />
+                      ))}
+                      {decidedAll.length > decidedTeam.length && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllDecided(true)}
+                          className="w-full text-center text-xs text-muted hover:text-[var(--fg)] py-1.5"
+                        >
+                          Show all {decidedAll.length}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </Card>
+                <Card>
+                  <CardHeader
                     title="Hourly permissions"
                     subtitle={actionablePerms.length ? `${actionablePerms.length} awaiting your decision` : `${pendingTeamPerms.length} pending · ${decidedTeamPerms.length} decided`}
                   />
-                  <Card className="border-[var(--line-strong)]! shadow-[var(--shadow)]!">
-                    {pendingTeamPerms.length === 0 && decidedTeamPerms.length === 0 ? (
-                      <EmptyState title="No hourly permission requests" className="py-[var(--s4)]" />
-                    ) : (
-                      <div className="divide-y">
-                        {pendingTeamPerms.map((p) => {
-                          const mine = canDecidePerm(p);
-                          return (
-                            <div key={p.id} className={cn("px-[var(--s4)] py-3 space-y-1.5", !mine && "opacity-75")}>
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <PersonChip id={p.user_id} size={20} />
-                                <span className="text-sm font-medium num">{dayLabel(p.day)}</span>
-                                <span className="text-sm num text-2">{p.start_time.slice(0, 5)} – {p.end_time.slice(0, 5)}</span>
-                                <Pill tone="tone-info">{fmtMinutes(p.duration_minutes)}</Pill>
-                                <Pill tone="tone-warn">Pending</Pill>
-                              </div>
-                              <div className="rounded-[var(--radius-sm)] bg-[var(--neutral-bg)] px-2.5 py-1.5 text-sm text-[var(--fg)]">
-                                <span className="text-xs font-medium text-muted mr-1.5">Reason:</span>{p.reason}
-                              </div>
-                              {mine && (
-                                <div className="flex items-center gap-1.5 pt-0.5">
-                                  <Button size="xs" variant="success" loading={busy === p.id} onClick={() => decidePermission(p, "approved")}><Check size={12} /> Approve</Button>
-                                  <Button size="xs" variant="ghost" disabled={busy === p.id} onClick={() => { setPermNoteFor(permNoteFor === p.id ? null : p.id); setPermNote(""); }}><X size={12} /> Decline</Button>
-                                </div>
-                              )}
-                              {permNoteFor === p.id && (
-                                <div className="mt-1 flex items-end gap-2">
-                                  <Textarea value={permNote} onChange={(e) => setPermNote(e.target.value)} placeholder="Tell them why (optional)" style={{ minHeight: 44 }} className="flex-1" />
-                                  <Button size="sm" variant="danger" loading={busy === p.id} onClick={() => decidePermission(p, "rejected", permNote.trim() || undefined)}>Decline</Button>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                        {decidedTeamPerms.slice(0, 20).map((p) => (
-                          <div key={p.id} className="px-[var(--s4)] py-2.5 text-sm">
+                  {pendingTeamPerms.length === 0 && decidedTeamPerms.length === 0 ? (
+                    <EmptyState title="No hourly permission requests" className="py-[var(--s4)]" />
+                  ) : (
+                    <div className="divide-y border-t">
+                      {pendingTeamPerms.map((p) => {
+                        const mine = canDecidePerm(p);
+                        return (
+                          <div key={p.id} className={cn("px-[var(--s4)] py-3 space-y-1.5", !mine && "opacity-75")}>
                             <div className="flex items-center gap-2 flex-wrap">
-                              <PersonChip id={p.user_id} size={18} />
-                              <span className="text-xs font-medium num">{dayLabel(p.day)}</span>
-                              <span className="text-xs num text-2">{p.start_time.slice(0, 5)} – {p.end_time.slice(0, 5)}</span>
+                              <PersonChip id={p.user_id} size={20} />
+                              <span className="text-sm font-medium num">{dayLabel(p.day)}</span>
+                              <span className="text-sm num text-2">{p.start_time.slice(0, 5)} – {p.end_time.slice(0, 5)}</span>
                               <Pill tone="tone-info">{fmtMinutes(p.duration_minutes)}</Pill>
-                              <Pill tone={p.status === "cancelled" ? "tone-muted" : APPROVAL_STATUS_TONE[p.status as "pending" | "approved" | "rejected"]}>
-                                {p.status === "cancelled" ? "Cancelled" : leaveStatusLabel(p.status as "pending" | "approved" | "rejected")}
-                              </Pill>
-                              {p.decided_by && p.decided_at && (
-                                <span className="text-[11px] text-muted inline-flex items-center gap-1 flex-wrap">by <PersonChip id={p.decided_by} size={13} /> on {fmtDate(p.decided_at)} · {fmtTime(p.decided_at)}</span>
-                              )}
+                              <Pill tone="tone-warn">Pending</Pill>
                             </div>
-                            <div className="mt-1.5 rounded-[var(--radius-sm)] bg-[var(--neutral-bg)] px-2.5 py-1.5 text-sm text-[var(--fg)]">
+                            <div className="rounded-[var(--radius-sm)] bg-[var(--neutral-bg)] px-2.5 py-1.5 text-sm text-[var(--fg)]">
                               <span className="text-xs font-medium text-muted mr-1.5">Reason:</span>{p.reason}
                             </div>
-                            {p.decision_note && <div className="text-[11px] text-muted mt-0.5">{p.decision_note}</div>}
+                            {mine && (
+                              <div className="flex items-center gap-1.5 pt-0.5">
+                                <Button size="xs" variant="success" loading={busy === p.id} onClick={() => decidePermission(p, "approved")}><Check size={12} /> Approve</Button>
+                                <Button size="xs" variant="ghost" disabled={busy === p.id} onClick={() => { setPermNoteFor(permNoteFor === p.id ? null : p.id); setPermNote(""); }}><X size={12} /> Decline</Button>
+                              </div>
+                            )}
+                            {permNoteFor === p.id && (
+                              <div className="mt-1 flex items-end gap-2">
+                                <Textarea value={permNote} onChange={(e) => setPermNote(e.target.value)} placeholder="Tell them why (optional)" style={{ minHeight: 44 }} className="flex-1" />
+                                <Button size="sm" variant="danger" loading={busy === p.id} onClick={() => decidePermission(p, "rejected", permNote.trim() || undefined)}>Decline</Button>
+                              </div>
+                            )}
                           </div>
-                        ))}
-                      </div>
-                    )}
-                  </Card>
-                </div>
+                        );
+                      })}
+                      {decidedTeamPerms.slice(0, 20).map((p) => (
+                        <div key={p.id} className="px-[var(--s4)] py-2.5 text-sm">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <PersonChip id={p.user_id} size={18} />
+                            <span className="text-xs font-medium num">{dayLabel(p.day)}</span>
+                            <span className="text-xs num text-2">{p.start_time.slice(0, 5)} – {p.end_time.slice(0, 5)}</span>
+                            <Pill tone="tone-info">{fmtMinutes(p.duration_minutes)}</Pill>
+                            <Pill tone={p.status === "cancelled" ? "tone-muted" : APPROVAL_STATUS_TONE[p.status as "pending" | "approved" | "rejected"]}>
+                              {p.status === "cancelled" ? "Cancelled" : leaveStatusLabel(p.status as "pending" | "approved" | "rejected")}
+                            </Pill>
+                            {p.decided_by && p.decided_at && (
+                              <span className="text-[11px] text-muted inline-flex items-center gap-1 flex-wrap">by <PersonChip id={p.decided_by} size={13} /> on {fmtDate(p.decided_at)} · {fmtTime(p.decided_at)}</span>
+                            )}
+                          </div>
+                          <div className="mt-1.5 rounded-[var(--radius-sm)] bg-[var(--neutral-bg)] px-2.5 py-1.5 text-sm text-[var(--fg)]">
+                            <span className="text-xs font-medium text-muted mr-1.5">Reason:</span>{p.reason}
+                          </div>
+                          {p.decision_note && <div className="text-[11px] text-muted mt-0.5">{p.decision_note}</div>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Card>
               </div>
             </>
           )}
