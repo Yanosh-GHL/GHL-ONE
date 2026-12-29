@@ -114,7 +114,7 @@ function ApplyLeaveForm({ types, balances, tasks, onClose, onDone }: { types: Le
         <div className="flex items-center gap-2 flex-wrap text-xs">
           <Pill tone="tone-neutral" size="lg"><CalendarDays size={11} /> {fmtDays(days)} working day{days === 1 ? "" : "s"}</Pill>
           {bal && bal.remaining != null && <Pill tone={over ? "tone-danger" : "tone-success"} size="lg">{fmtDays(bal.remaining)} of {fmtDays(bal.allocated)} left{Number(bal.pending) > 0 ? ` · ${fmtDays(bal.pending)} pending` : ""}</Pill>}
-          {over && <span className="text-danger inline-flex items-center gap-1"><AlertTriangle size={12} /> Exceeds your balance — HR may convert the excess to unpaid leave.</span>}
+          {over && <span className="text-danger inline-flex items-center gap-1"><AlertTriangle size={12} /> Exceeds your balance — choose unpaid leave for the extra days.</span>}
           {nothingToTake && <span className="text-danger inline-flex items-center gap-1"><AlertTriangle size={12} /> Those dates are company holidays or days off — there is nothing to take leave for.</span>}
         </div>
         <Field label="Reason"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} style={{ minHeight: 56 }} placeholder="A short reason helps your manager decide quickly" /></Field>

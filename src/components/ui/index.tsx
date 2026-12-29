@@ -338,8 +338,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setItems((s) => [...s, { id, text, tone }]);
     setTimeout(() => setItems((s) => s.filter((t) => t.id !== id)), 3800);
   }, []);
+  // One stable object: screens list it as an effect dependency, and a new one on every toast made them
+  // reload, fail, toast and reload again.
+  const api = React.useMemo(() => ({ push }), [push]);
   return (
-    <ToastCtx.Provider value={{ push }}>
+    <ToastCtx.Provider value={api}>
       {children}
       <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[200] flex flex-col gap-2 items-center pointer-events-none safe-b">
         {items.map((t) => (

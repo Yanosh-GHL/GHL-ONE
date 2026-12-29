@@ -62,7 +62,7 @@ export function WhatIsRecorded({ compact }: { compact?: boolean }) {
             <li key={n} className="flex items-start gap-2 text-sm"><X size={14} className="text-danger shrink-0 mt-0.5" /><span>{n}</span></li>
           ))}
         </ul>
-        {!compact && <div className="text-[11px] text-muted mt-3">Retention: attendance and time entries are kept for the statutory period (currently 3 years) and then removed. Chat and task history lives with the room or project. You can ask HR for a copy or a correction at any time.</div>}
+        {!compact && <div className="text-[11px] text-muted mt-3">Retention: attendance and time entries are not deleted automatically. Chat and task history lives with the room or project. You can ask HR for a copy or a correction at any time.</div>}
       </div>
     </div>
   );

@@ -209,8 +209,8 @@ export function CompanyConfig({ company, readOnly }: { company: OrgRecord; readO
             <ShieldCheck size={12} /> Security baseline
           </div>
           <div className="space-y-[var(--s3)] mt-[var(--s3)]">
-            <Switch disabled={ro} on={draft.mfa_required} onChange={(v) => set("mfa_required", v)} label="Require two-step sign-in" hint="Everyone in this company must set up a second factor." />
-            <Field label="Data retention (days)" hint="Blank keeps everything. Recordings and logs are pruned past this age.">
+            <Switch disabled={ro} on={draft.mfa_required} onChange={(v) => set("mfa_required", v)} label="Require two-step sign-in (not available yet)" hint="Records the company’s intention only. Sign-in does not ask for a second factor yet." />
+            <Field label="Data retention (days)" hint="Blank keeps everything. Only recordings are marked expired and access logs removed; other data is kept.">
               <Input disabled={ro} type="number" min={0} value={draft.retention_days} onChange={(e) => set("retention_days", e.target.value)} placeholder="No limit" />
             </Field>
           </div>

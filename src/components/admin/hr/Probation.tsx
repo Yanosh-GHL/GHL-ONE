@@ -106,10 +106,10 @@ function ReviewModal({ person, existing, onClose }: { person: HrPerson; existing
       : await supabase.from("probation_reviews").insert({ org_id: profile.org_id, user_id: person.id, review_date: person.probation_ends_on || todayIso(), ...base, ...decided });
     if (error) { setBusy(false); toast.push(error.message, "danger"); return; }
     if (decide) {
-      const patch = decision === "extended" ? { probation_ends_on: extendedTo } : decision === "confirmed" ? { probation_ends_on: null } : null;
+      const patch = decision === "extended" ? { probation_ends_on: extendedTo } : decision === "confirmed" ? { probation_ends_on: null, ...(person.status === "probation" ? { status: "active" as const } : {}) } : null;
       if (patch) {
-        const { error: e2 } = await supabase.from("profiles").update(patch).eq("id", person.id);
-        if (e2) { setBusy(false); toast.push(`Review saved, but the profile date was not updated: ${e2.message}`, "danger"); router.refresh(); return; }
+        const { data: saved, error: e2 } = await supabase.from("profiles").update(patch).eq("id", person.id).select("id").maybeSingle();
+        if (e2 || !saved) { setBusy(false); toast.push(`Review saved, but the profile was not updated: ${e2?.message || "you do not have permission"}`, "danger"); router.refresh(); return; }
       }
     }
     setBusy(false);
