@@ -5,7 +5,7 @@ Generated from the codebase by `npm run system-map`. Structure only — no sourc
 because a name is not an implementation.
 
 Stack: Next.js 16 (App Router, `src/`), React 19, Tailwind v4, Supabase/Postgres with RLS.
-Counted at generation: 93 pages, 31 API endpoints, 207 tables, 471 database functions, 110 migrations.
+Counted at generation: 93 pages, 31 API endpoints, 207 tables, 471 database functions, 111 migrations.
 
 ## Screens (93)
 - /

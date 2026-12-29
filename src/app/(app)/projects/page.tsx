@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { getSession } from "@/lib/session";
+import { isManagerPlus } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui";
 import { ProjectsList } from "@/components/projects/ProjectsList";
@@ -23,7 +24,8 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
     .from("projects")
     .select("id,name,description,status,priority,classification,department_id,owner_id,due_date,start_date,client_name,tags,archived,updated_at")
     .order("updated_at", { ascending: false });
-  await sessionCheck; // redirects if the account may not use the app
+  const { profile } = await sessionCheck; // redirects if the account may not use the app
+  const canCreate = isManagerPlus(profile.role);
   const ids = (projects || []).map((p) => p.id);
 
   const [{ data: tasks }, { data: members }] = ids.length
@@ -41,7 +43,7 @@ export default async function ProjectsPage({ searchParams }: { searchParams: Pro
         eyebrow="Work"
         title="Projects"
         subtitle={`${list.filter((p) => p.status !== "completed" && p.status !== "cancelled").length} active · ${list.length} total`}
-        actions={<Link href="/projects/new" className="btn btn-primary btn-sm"><Plus size={15} /> New project</Link>}
+        actions={canCreate ? <Link href="/projects/new" className="btn btn-primary btn-sm"><Plus size={15} /> New project</Link> : undefined}
       />
       <ProjectsList projects={list} initial={{ view: sp.view === "table" ? "table" : "cards", status: sp.status, department: sp.department, owner: sp.owner, q: sp.q }} />
     </div>

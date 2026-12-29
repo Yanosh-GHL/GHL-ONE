@@ -10,11 +10,12 @@ import { useSession } from "@/components/providers/SessionProvider";
 import { Blink } from "@/components/providers/ActivityProvider";
 import { PersonChip } from "@/components/tasks/TaskBits";
 import { ProjectCard, projectAtRisk, projectProgress, type ProjectSummary } from "@/components/projects/ProjectCard";
-import { cn, PROJECT_STATUSES, PROJECT_STATUS_LABEL, PROJECT_STATUS_TONE, relDate } from "@/lib/utils";
+import { cn, PROJECT_STATUSES, PROJECT_STATUS_LABEL, PROJECT_STATUS_TONE, relDate, isManagerPlus } from "@/lib/utils";
 
 type Initial = { view: "cards" | "table"; status?: string; department?: string; owner?: string; q?: string };
 
 export function ProjectsList({ projects, initial }: { projects: ProjectSummary[]; initial: Initial }) {
+  const canCreate = isManagerPlus(useSession().profile.role);
   const { departments } = useSession();
   const router = useRouter();
   const pathname = usePathname();
@@ -79,7 +80,7 @@ export function ProjectsList({ projects, initial }: { projects: ProjectSummary[]
             icon={<FolderKanban size={18} />}
             title={projects.length === 0 ? "No projects yet" : "No projects match"}
             hint={projects.length === 0 ? "Start from a template — website, investor deck, campaign, recruitment — and the tasks, dependencies and milestones are created for you." : "Try another status, department or search term."}
-            action={projects.length === 0 ? <Link href="/projects/new" className="btn btn-primary btn-sm"><Plus size={14} /> New project</Link> : <Button size="sm" onClick={clearFilters}>Clear filters</Button>}
+            action={projects.length > 0 ? <Button size="sm" onClick={clearFilters}>Clear filters</Button> : canCreate ? <Link href="/projects/new" className="btn btn-primary btn-sm"><Plus size={14} /> New project</Link> : undefined}
           />
         </div>
       ) : view === "cards" ? (

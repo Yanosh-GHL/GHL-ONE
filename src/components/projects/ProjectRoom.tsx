@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarDays, ChevronRight, Pencil, Sparkles } from "lucide-react";
+import { CalendarDays, ChevronRight, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button, Field, Input, Modal, Pill, Progress, Select, Tabs, TabPanel, Textarea, useToast } from "@/components/ui";
 import { PersonPicker, DepartmentPicker, PriorityPicker, ClassificationPicker } from "@/components/pickers";
@@ -19,7 +19,7 @@ import { ProjectSummary } from "@/components/ai/ProjectSummary";
 import { BuddyQuickActions } from "@/components/ai/BuddyQuickActions";
 import { EntityLive } from "@/components/live/EntityLive";
 import { CollaborationHistory } from "@/components/live/CollaborationHistory";
-import { cn, isManagerPlus, relDate, CLASSIFICATION_LABEL, PROJECT_STATUSES, PROJECT_STATUS_LABEL, PROJECT_STATUS_TONE, type Project, type ProjectStatus, type Tables, type Classification, type TaskPriority } from "@/lib/utils";
+import { cn, isAdminRole, isManagerPlus, relDate, CLASSIFICATION_LABEL, PROJECT_STATUSES, PROJECT_STATUS_LABEL, PROJECT_STATUS_TONE, type Project, type ProjectStatus, type Tables, type Classification, type TaskPriority } from "@/lib/utils";
 
 export type ProjectTask = TaskLite & { waiting_note: string | null };
 export type ProjectRoomData = {
@@ -63,6 +63,7 @@ export function ProjectRoom({ data }: { data: ProjectRoomData }) {
   const dept = departments.find((d) => d.id === project.department_id);
   const stats = projectStats(data.tasks);
   const canEdit = isManagerPlus(profile.role) || project.owner_id === profile.id || project.created_by === profile.id;
+  const [deleteOpen, setDeleteOpen] = React.useState(false);
   const overdue = !!project.due_date && new Date(project.due_date) < new Date() && project.status !== "completed" && project.status !== "cancelled";
 
   function go(t: Tab) {
@@ -121,6 +122,7 @@ export function ProjectRoom({ data }: { data: ProjectRoomData }) {
             <EntityLive ctx={{ projectId: project.id, title: project.name }} />
             <BuddyQuickActions scope={{ projectId: project.id, path: `/projects/${project.id}` }} />
             {canEdit && <Button size="sm" variant="secondary" onClick={() => setEditOpen(true)}><Pencil size={14} /> Edit</Button>}
+            {isAdminRole(profile.role) && <Button size="sm" variant="ghost" onClick={() => setDeleteOpen(true)}><Trash2 size={14} /> Delete</Button>}
           </div>
         </div>
         <div className="mt-4 flex items-center gap-3">
@@ -172,6 +174,7 @@ export function ProjectRoom({ data }: { data: ProjectRoomData }) {
       </div>
 
       {editOpen && <EditProjectModal onClose={() => setEditOpen(false)} project={project} />}
+      {deleteOpen && <DeleteProjectModal onClose={() => setDeleteOpen(false)} project={project} tasks={data.tasks.length} />}
     </div>
   );
 }
@@ -223,6 +226,46 @@ function EditProjectModal({ onClose, project }: { onClose: () => void; project: 
           <Field label="Tags"><Input value={f.tags} onChange={(e) => set("tags", e.target.value)} placeholder="comma separated" /></Field>
         </div>
         <div className="flex justify-end gap-2 pt-1"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" loading={loading}>Save changes</Button></div>
+      </form>
+    </Modal>
+  );
+}
+
+function DeleteProjectModal({ onClose, project, tasks }: { onClose: () => void; project: Project; tasks: number }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [typed, setTyped] = React.useState("");
+  const [busy, setBusy] = React.useState(false);
+
+  async function remove(e: React.FormEvent) {
+    e.preventDefault();
+    if (typed.trim() !== project.name) return;
+    setBusy(true);
+    try {
+      // RLS refuses by matching no rows, so the deleted row is read back.
+      const { data, error } = await createClient().from("projects").delete().eq("id", project.id).select("id").maybeSingle();
+      if (error || !data) return toast.push(error?.message || "You do not have permission to delete this project.", "danger");
+      toast.push("Project deleted", "success");
+      router.replace("/projects");
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title="Delete project">
+      <form onSubmit={remove} className="space-y-3">
+        <p className="text-sm">
+          This permanently deletes <b>{project.name}</b> with its {tasks} task{tasks === 1 ? "" : "s"}, its chat messages, milestones and risks. Files, meetings and decisions are kept but no longer linked. It cannot be undone.
+        </p>
+        <Field label="Type the project name to confirm">
+          <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={project.name} />
+        </Field>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="submit" variant="danger" loading={busy} disabled={typed.trim() !== project.name}>Delete project</Button>
+        </div>
       </form>
     </Modal>
   );

@@ -10,7 +10,7 @@ import { useSeen } from "@/components/providers/ActivityProvider";
 import { useSession } from "@/components/providers/SessionProvider";
 import { PersonChip, PriorityPill } from "@/components/tasks/TaskBits";
 import { getSignedUrl } from "@/components/chat/useSignedUrl";
-import { ago, bytes, cn, fmtDate, relDate, type Tables } from "@/lib/utils";
+import { ago, bytes, cn, fmtDate, relDate, type Tables, isManagerPlus } from "@/lib/utils";
 import { HelpStatusPill, SlaCountdown, StatusStepper, useNow } from "./HelpBits";
 import { parseFormData, parseHelpAttachments, parseSchema, slaLabel, type HelpRequest, type Service } from "./lib";
 import { RequestActions, useCanWork } from "./RequestActions";
@@ -134,7 +134,7 @@ export function HelpRequestDetail({ data }: { data: HelpDetailData }) {
               <Link href={`/chat/${r.channel_id}`} className="btn btn-secondary btn-sm"><MessageSquare size={14} /> Open conversation</Link>
             )}
             {canWork && !r.task_id && r.status !== "declined" && <Button size="sm" variant="ghost" onClick={() => { setName(r.title); setConvert("task"); }}><ListChecks size={14} /> Turn into task</Button>}
-            {canWork && !r.project_id && r.status !== "declined" && <Button size="sm" variant="ghost" onClick={() => { setName(r.title); setConvert("project"); }}><FolderPlus size={14} /> Turn into project</Button>}
+            {canWork && isManagerPlus(profile.role) && !r.project_id && r.status !== "declined" && <Button size="sm" variant="ghost" onClick={() => { setName(r.title); setConvert("project"); }}><FolderPlus size={14} /> Turn into project</Button>}
           </div>
         )}
         {isRequester && r.status === "new" && !canWork && (

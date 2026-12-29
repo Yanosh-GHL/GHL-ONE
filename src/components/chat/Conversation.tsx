@@ -774,7 +774,7 @@ export function Conversation({
   const muted = !!myRow?.muted;
   const isOwner = channel.owner_id === me || channel.co_owner_id === me;
   const canBringIn = !isDm && isMember;
-  const canConvert = !isDm && channel.type !== "project" && channel.type !== "task" && channel.type !== "help" && !channel.project_id && (isOwner || managerPlus);
+  const canConvert = !isDm && channel.type !== "project" && channel.type !== "task" && channel.type !== "help" && !channel.project_id && managerPlus;
   const canPin = (m: ChatMessage) => m.author_id === me || managerPlus;
   /* What this person may do to a message's priority here. The database (messages_priority_guard)
      re-checks every one of these; the composer only decides what to offer. */

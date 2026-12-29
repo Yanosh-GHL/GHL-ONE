@@ -7,7 +7,7 @@ import { Modal, Button, Field, Input, Kbd, Textarea, useToast } from "@/componen
 import { QuickTaskForm } from "@/components/tasks/QuickTaskForm";
 import { createClient } from "@/lib/supabase/client";
 import { useSession, useScreens } from "@/components/providers/SessionProvider";
-import { cn } from "@/lib/utils";
+import { cn, isManagerPlus } from "@/lib/utils";
 
 type Kind = "task" | "idea" | "note";
 
@@ -67,7 +67,7 @@ export function QuickCapture({ open, onClose }: { open: boolean; onClose: () => 
     { path: "/meetings", href: "/meetings?new=1", label: "Meeting", icon: <Video size={14} /> },
     { path: "/approvals", href: "/approvals?new=1", label: "Approval", icon: <CheckSquare size={14} /> },
     { path: "/chat", href: "/chat", label: "Message", icon: <MessageSquare size={14} /> },
-  ]).filter((x) => canOpen(x.path));
+  ]).filter((x) => canOpen(x.path) && (x.href !== "/projects/new" || isManagerPlus(profile.role)));
 
   /* Derived, not corrected in an effect: if the selected kind is not available the first one that
      is wins, and the component never sets state during render. */

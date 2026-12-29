@@ -7,7 +7,7 @@ import { Search, Plus, FolderKanban, MessageSquare, Video, CheckSquare, Megaphon
 import { createClient } from "@/lib/supabase/client";
 import { useSession, useScreens } from "@/components/providers/SessionProvider";
 import { Kbd, Spinner } from "@/components/ui";
-import { cn } from "@/lib/utils";
+import { cn, isManagerPlus } from "@/lib/utils";
 
 type Result = { kind: string; id: string; title: string; subtitle: string | null; link: string };
 /**
@@ -27,7 +27,7 @@ const KIND_ICON: Record<string, React.ReactNode> = {
 
 export function CommandPalette({ open, onClose, onCapture, onAsk }: { open: boolean; onClose: () => void; onCapture: () => void; onAsk?: () => void }) {
   const router = useRouter();
-  const { people } = useSession();
+  const { people, profile } = useSession();
   const { canOpen } = useScreens();
   const [q, setQ] = React.useState("");
   const [results, setResults] = React.useState<Result[]>([]);
@@ -58,7 +58,7 @@ export function CommandPalette({ open, onClose, onCapture, onAsk }: { open: bool
   /* One rule for everything the palette can offer: if you could not open it by typing the address,
      it does not appear here either. `canOpen` answers from `effective_screens`, so it already
      accounts for role rules, department defaults and — since 0053 — the company's plan. */
-  const reachable = React.useMemo(() => actions.filter((a) => !a.path || canOpen(a.path)), [actions, canOpen]);
+  const reachable = React.useMemo(() => actions.filter((a) => (!a.path || canOpen(a.path)) && (a.id !== "project" || isManagerPlus(profile.role))), [actions, canOpen, profile.role]);
   const filteredActions = q.trim() ? reachable.filter((a) => (a.label + " " + (a.keywords || "")).toLowerCase().includes(q.toLowerCase())) : reachable;
   const quickPeople = q.trim().length >= 2 && canOpen("/people")
     ? people.filter((p) => p.full_name.toLowerCase().includes(q.toLowerCase())).slice(0, 3)

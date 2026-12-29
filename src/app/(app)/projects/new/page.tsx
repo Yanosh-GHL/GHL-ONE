@@ -1,4 +1,6 @@
+import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
+import { isManagerPlus } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/server";
 import { PageHeader } from "@/components/ui";
 import { NewProjectForm, type TemplateLite } from "@/components/projects/NewProjectForm";
@@ -12,7 +14,8 @@ export default async function NewProjectPage() {
   sessionCheck.catch(() => {});
   const supabase = await createClient();
   const { data: templates } = await supabase.from("project_templates").select("id,key,name,description,department_slug,tasks,milestones").order("name");
-  await sessionCheck; // redirects if the account may not use the app
+  const { profile } = await sessionCheck; // redirects if the account may not use the app
+  if (!isManagerPlus(profile.role)) redirect("/projects");
   return (
     <div className="page">
       <PageHeader eyebrow="Projects" title="New project" subtitle="Start from a template and the tasks, dependencies and milestones are created for you." />

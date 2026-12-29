@@ -477,7 +477,7 @@ export function BoardCanvas({ boardId, embedded, roomId, initialBoard }: { board
           <Menu width={230} trigger={<Button size="sm" variant="ghost" icon aria-label="More"><MoreHorizontal size={16} /></Button>}>
             <MenuItem icon={<Share2 size={13} />} onClick={() => setPanel("share")}>Share &amp; access</MenuItem>
             <MenuItem icon={<History size={13} />} onClick={() => setPanel("versions")}>Versions &amp; snapshots</MenuItem>
-            <MenuItem icon={<FolderKanban size={13} />} onClick={() => setPanel("project")}>Turn into a project</MenuItem>
+            {isManagerPlus(profile.role) && <MenuItem icon={<FolderKanban size={13} />} onClick={() => setPanel("project")}>Turn into a project</MenuItem>}
             <MenuItem
               icon={<Grid3x3 size={13} />}
               onClick={() => {
