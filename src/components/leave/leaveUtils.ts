@@ -19,6 +19,12 @@ export type Impact = {
 };
 
 /** `leaves.kind` (legacy text used by the calendar) derived from the leave-type code. */
+/** " · first half" / " · second half" / " · half day" (older requests), or "" for full days. */
+export function halfDayLabel(l: { half_day: boolean; half_day_part: string | null }) {
+  if (!l.half_day) return "";
+  return l.half_day_part ? ` · ${l.half_day_part} half` : " · half day";
+}
+
 export function kindForType(code: string, halfDay: boolean) {
   if (halfDay) return "half_day";
   switch (code) {

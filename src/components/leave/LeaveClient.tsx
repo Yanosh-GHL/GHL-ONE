@@ -16,7 +16,7 @@ import { PermissionModal } from "./PermissionModal";
 import { LeaveImpact } from "./LeaveImpact";
 import { HolidaysTab } from "./HolidaysTab";
 import { LeaveRequestCard, type Overlap } from "./LeaveRequestCard";
-import { fmtDays, leaveStatusLabel, leaveWithdrawn, timelineFor, type AwayPermissionRow, type Balance, type HandoverTask, type Holiday, type LeaveRow, type LeaveType, type PermissionRow } from "./leaveUtils";
+import { fmtDays, halfDayLabel, leaveStatusLabel, leaveWithdrawn, timelineFor, type AwayPermissionRow, type Balance, type HandoverTask, type Holiday, type LeaveRow, type LeaveType, type PermissionRow } from "./leaveUtils";
 
 export type LeaveData = {
   balances: Balance[];
@@ -60,7 +60,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
   const reasonPrivate = (l: LeaveRow) => !(hr || l.manager_id === profile.id || l.user_id === profile.id);
   const typeOf = (l: LeaveRow) => data.types.find((t) => t.id === l.leave_type_id);
   const typeName = (l: LeaveRow) => typeOf(l)?.name || l.kind.replace(/_/g, " ");
-  const range = (l: LeaveRow) => `${fmtDate(l.starts_on)}${l.ends_on !== l.starts_on ? ` → ${fmtDate(l.ends_on)}` : ""}${l.half_day ? " · half day" : ""}`;
+  const range = (l: LeaveRow) => `${fmtDate(l.starts_on)}${l.ends_on !== l.starts_on ? ` → ${fmtDate(l.ends_on)}` : ""}${halfDayLabel(l)}`;
 
   /** Manager step vs HR step for a pending request. */
   const stage = (l: LeaveRow): "manager" | "hr" | null => {
@@ -622,7 +622,7 @@ function TeamStrip({
               className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[var(--radius-sm)] font-medium text-[11px]"
               style={{ background: `color-mix(in oklab, ${accent} 14%, var(--bg-elev))`, color: accent }}
             >
-              {typeName(item.leave)}{item.leave.half_day ? " · Half day" : ""}
+              {typeName(item.leave)}{halfDayLabel(item.leave)}
             </span>
             <span className="text-muted num text-[11px]">
               {dayLabel(item.leave.starts_on, { day: "numeric", month: "short" })}

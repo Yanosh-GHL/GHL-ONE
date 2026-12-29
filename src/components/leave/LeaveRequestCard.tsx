@@ -84,7 +84,7 @@ export function LeaveRequestCard({ leave, type, balance, overlaps, compact, stag
       {/* when */}
       <dl className="grid grid-cols-2 sm:grid-cols-4 gap-x-4 gap-y-1.5 text-sm">
         <div className="min-w-0"><dt className="eyebrow">Dates</dt><dd className="num">{range}</dd></div>
-        <div className="min-w-0"><dt className="eyebrow">Length</dt><dd className="num">{leave.half_day ? "Half day" : `${fmtDays(leave.days)} working day${Number(leave.days) === 1 ? "" : "s"}`}</dd></div>
+        <div className="min-w-0"><dt className="eyebrow">Length</dt><dd className="num">{leave.half_day ? (leave.half_day_part ? `${leave.half_day_part === "first" ? "First" : "Second"} half` : "Half day") : `${fmtDays(leave.days)} working day${Number(leave.days) === 1 ? "" : "s"}`}</dd></div>
         <div className="min-w-0"><dt className="eyebrow">Submitted</dt><dd className="num">{fmtDate(leave.created_at, true)}</dd><dd className="text-[11px] text-muted">{noticeText}</dd></div>
         {!compact && (
           <div className="min-w-0">

@@ -7644,6 +7644,7 @@ export type Database = {
           decision_note: string | null
           ends_on: string
           half_day: boolean
+          half_day_part: string | null
           handover: Json | null
           hr_decision: Database["public"]["Enums"]["approval_status"] | null
           id: string
@@ -7668,6 +7669,7 @@ export type Database = {
           decision_note?: string | null
           ends_on: string
           half_day?: boolean
+          half_day_part?: string | null
           handover?: Json | null
           hr_decision?: Database["public"]["Enums"]["approval_status"] | null
           id?: string
@@ -7692,6 +7694,7 @@ export type Database = {
           decision_note?: string | null
           ends_on?: string
           half_day?: boolean
+          half_day_part?: string | null
           handover?: Json | null
           hr_decision?: Database["public"]["Enums"]["approval_status"] | null
           id?: string
@@ -15297,6 +15300,7 @@ export type Database = {
       my_calendar_token: { Args: never; Returns: string }
       my_commitments: { Args: never; Returns: Json }
       my_connect_queue: { Args: never; Returns: Json }
+      my_half_day_split: { Args: { p_day: string }; Returns: string }
       my_leave_balances: {
         Args: { p_user?: string }
         Returns: {

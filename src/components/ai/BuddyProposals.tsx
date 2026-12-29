@@ -365,6 +365,7 @@ export function BuddyProposals({ proposals, conversationId, actionLevel, onNavig
             starts_on: from,
             ends_on: to,
             half_day: d.fields.half_day === "true" || d.fields.half_day === "yes",
+            half_day_part: d.fields.half_day === "true" || d.fields.half_day === "yes" ? d.fields.half_day_part || null : null,
             note: d.reason || d.description || null,
           }).select("id").single();
           if (error || !data) return fail(error?.message || "Could not apply for leave");
@@ -618,6 +619,15 @@ function ProposalCard({ draft: d, readOnly, lookups, onChange, onConfirm, onDism
           <label className="inline-flex items-center gap-2 text-sm col-span-2">
             <input type="checkbox" checked={d.fields.half_day === "true" || d.fields.half_day === "yes"} onChange={(e) => setField("half_day", e.target.checked ? "true" : "false")} disabled={dis} /> Half day
           </label>
+          {(d.fields.half_day === "true" || d.fields.half_day === "yes") && (
+            <Field label="Which half" className="col-span-2">
+              <Select value={d.fields.half_day_part || ""} onChange={(e) => setField("half_day_part", e.target.value)} disabled={dis}>
+                <option value="" disabled>Choose…</option>
+                <option value="first">First half</option>
+                <option value="second">Second half</option>
+              </Select>
+            </Field>
+          )}
           <Field label="Backup person" className="col-span-2"><PersonPicker value={d.fields.backup_id || ""} onChange={(v) => setField("backup_id", v)} placeholder="No handover" disabled={dis} /></Field>
           <Field label="Reason" className="col-span-2"><Input value={d.reason} onChange={(e) => onChange({ reason: e.target.value })} disabled={dis} /></Field>
         </div>

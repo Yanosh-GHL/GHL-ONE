@@ -7,7 +7,7 @@ import { Button, Field, Input, Modal, Pill, Select, Skeleton, Textarea, useToast
 import { PersonPicker } from "@/components/pickers";
 import { PriorityPill } from "@/components/tasks/TaskBits";
 import { useSession } from "@/components/providers/SessionProvider";
-import { cn, fmtDate, fmtTime, relDate, type TaskPriority } from "@/lib/utils";
+import { cn, fmtClock, fmtDate, fmtTime, relDate, type TaskPriority } from "@/lib/utils";
 import { istDay } from "@/components/attendance/attendanceUtils";
 import { fmtDays, kindForType, leaveDays, type Balance, type HandoverTask, type Impact, type LeaveType } from "./leaveUtils";
 
@@ -27,6 +27,8 @@ function ApplyLeaveForm({ types, balances, tasks, onClose, onDone }: { types: Le
   const [from, setFrom] = React.useState(today);
   const [to, setTo] = React.useState(today);
   const [half, setHalf] = React.useState(false);
+  const [part, setPart] = React.useState<"" | "first" | "second">("");
+  const [split, setSplit] = React.useState<{ day: string; at: string } | null>(null);
   const [reason, setReason] = React.useState("");
   const [backup, setBackup] = React.useState("");
   const [notes, setNotes] = React.useState("");
@@ -45,6 +47,16 @@ function ApplyLeaveForm({ types, balances, tasks, onClose, onDone }: { types: Le
   */
   const daysKey = `${from}|${endDate}|${half}`;
   const [serverDays, setServerDays] = React.useState<{ key: string; n: number } | null>(null);
+  // The middle of the person's own shift on that day, which divides the two halves.
+  React.useEffect(() => {
+    if (!half || !from) return;
+    let alive = true;
+    createClient().rpc("my_half_day_split", { p_day: from }).then(({ data }) => {
+      if (alive && data) setSplit({ day: from, at: data });
+    });
+    return () => { alive = false; };
+  }, [half, from]);
+  const splitAt = split && split.day === from ? fmtClock(split.at) : null;
   React.useEffect(() => {
     if (!valid) return;
     let alive = true;
@@ -74,12 +86,13 @@ function ApplyLeaveForm({ types, balances, tasks, onClose, onDone }: { types: Le
     e.preventDefault();
     if (!type) return toast.push("Choose a leave type", "danger");
     if (!valid) return toast.push("End date must be on or after the start", "danger");
+    if (half && !part) return toast.push("Choose first half or second half", "danger");
     if (selected.size > 0 && !backup) return toast.push("Choose a backup person to hand tasks to", "danger");
     setBusy(true);
     const supabase = createClient();
     const { data: leave, error } = await supabase
       .from("leaves")
-      .insert({ org_id: profile.org_id!, user_id: profile.id, starts_on: from, ends_on: endDate, kind: kindForType(type.code, half), leave_type_id: type.id, half_day: half, note: reason.trim() || null })
+      .insert({ org_id: profile.org_id!, user_id: profile.id, starts_on: from, ends_on: endDate, kind: kindForType(type.code, half), leave_type_id: type.id, half_day: half, half_day_part: half ? part : null, note: reason.trim() || null })
       .select("id")
       .single();
     if (error || !leave) { setBusy(false); return toast.push(error?.message || "Could not submit", "danger"); }
@@ -111,6 +124,15 @@ function ApplyLeaveForm({ types, balances, tasks, onClose, onDone }: { types: Le
           <Field label="To"><Input type="date" value={half ? from : to} min={from} disabled={half} onChange={(e) => setTo(e.target.value)} required /></Field>
         </div>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={half} onChange={(e) => setHalf(e.target.checked)} className="accent-[var(--brand)]" /> Half day</label>
+        {half && (
+          <Field label="Which half" hint={splitAt ? (part === "first" ? `You are expected from ${splitAt}.` : part === "second" ? `You can leave from ${splitAt}.` : `Your shift is divided at ${splitAt}.`) : undefined}>
+            <Select value={part} onChange={(e) => setPart(e.target.value as "" | "first" | "second")} required>
+              <option value="" disabled>Choose…</option>
+              <option value="first">First half</option>
+              <option value="second">Second half</option>
+            </Select>
+          </Field>
+        )}
         <div className="flex items-center gap-2 flex-wrap text-xs">
           <Pill tone="tone-neutral" size="lg"><CalendarDays size={11} /> {fmtDays(days)} working day{days === 1 ? "" : "s"}</Pill>
           {bal && bal.remaining != null && <Pill tone={over ? "tone-danger" : "tone-success"} size="lg">{fmtDays(bal.remaining)} of {fmtDays(bal.allocated)} left{Number(bal.pending) > 0 ? ` · ${fmtDays(bal.pending)} pending` : ""}</Pill>}
