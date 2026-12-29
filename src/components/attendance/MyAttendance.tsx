@@ -23,7 +23,7 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   who does not see those colours apart), so every status also carries its own glyph — on the calendar
   cell and in the legend.
 */
-type PermRow = { id: string; day: string; start_time: string; end_time: string; duration_minutes: number; reason: string };
+type PermRow = { id: string; day: string; start_time: string; end_time: string; duration_minutes: number; reason: string; status: string; decided_by: string | null; decided_at: string | null; decision_note: string | null; created_at: string };
 const ATT_STATUS_ICON: Record<string, LucideIcon> = {
   present: Check, late: Clock, remote: House, wfh: House, field: MapPin, travel: Plane, training: GraduationCap,
   half_day: Contrast, leave: TreePalm, absent: X, holiday: PartyPopper,
@@ -31,6 +31,58 @@ const ATT_STATUS_ICON: Record<string, LucideIcon> = {
 const LEGEND = ["present", "late", "remote", "field", "half_day", "leave", "holiday", "weekend", "absent"];
 
 type DayException = { day: string; kind: string; detail: string; minutes: number };
+
+const clockMins = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
+
+/** Where a permission sits on the person's shift: the shift start is the cell's left edge, its end the right. */
+function permBand(p: PermRow, shift: { start: string; end: string }) {
+  const from = clockMins(shift.start);
+  let to = clockMins(shift.end);
+  if (to <= from) to += 1440; // a shift that ends the next morning
+  const pct = (t: string) => {
+    let v = clockMins(t);
+    if (v < from && to > 1440) v += 1440;
+    return Math.min(100, Math.max(0, ((v - from) / (to - from)) * 100));
+  };
+  const width = Math.max(pct(p.end_time) - pct(p.start_time), 8); // still visible for a very short one
+  return { left: Math.min(pct(p.start_time), 100 - width), width };
+}
+
+/** The hour marks along a shift: 10, 11, 12, 1 … 7, each with its place from the left (0–100). */
+function shiftHours(shift: { start: string; end: string }) {
+  const from = clockMins(shift.start);
+  let to = clockMins(shift.end);
+  if (to <= from) to += 1440;
+  const marks: { label: number; pct: number }[] = [];
+  for (let v = Math.ceil(from / 60) * 60; v <= to; v += 60) marks.push({ label: (v / 60) % 12 || 12, pct: ((v - from) / (to - from)) * 100 });
+  return marks;
+}
+
+/** "14:00:00" → "2:00 PM" */
+function time12(t: string) {
+  const [h, m] = t.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+}
+
+/** "27 Dec, 5:10 PM" in IST */
+const stamp = (iso: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso));
+
+const PERM_STATUS: Record<string, { label: string; tone: string; by: string }> = {
+  approved: { label: "Approved", tone: "tone-success", by: "Approved by" },
+  pending: { label: "Pending", tone: "tone-warn", by: "Waiting for" },
+  rejected: { label: "Declined", tone: "tone-danger", by: "Declined by" },
+};
+
+/** "12–2 pm", "11:30 am–1 pm" */
+function permRange(p: PermRow) {
+  const part = (t: string) => {
+    const [h, m] = t.split(":").map(Number);
+    return { time: `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""}`, half: h >= 12 ? "pm" : "am" };
+  };
+  const a = part(p.start_time);
+  const b = part(p.end_time);
+  return `${a.time}${a.half === b.half ? "" : ` ${a.half}`}–${b.time} ${b.half}`;
+}
 
 function avgTime(days: AttendanceDay[]) {
   const ins = days.filter((d) => d.first_in).map((d) => {
@@ -44,7 +96,7 @@ function avgTime(days: AttendanceDay[]) {
 
 export function MyAttendance({ initialDays, initialMonth }: { initialDays: AttendanceDay[]; initialMonth: string }) {
   const toast = useToast();
-  const { profile } = useSession();
+  const { profile, people } = useSession();
   const myShift = useMyShift();
   const workDays = myShift?.days ?? null;
   /** A day off by the person's own shift — not "Saturday or Sunday". Until the shift loads, nothing is shaded. */
@@ -154,9 +206,9 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
     let alive = true;
     createClient()
       .from("hourly_permissions")
-      .select("id,day,start_time,end_time,duration_minutes,reason")
+      .select("id,day,start_time,end_time,duration_minutes,reason,status,decided_by,decided_at,decision_note,created_at")
       .eq("user_id", profile.id)
-      .eq("status", "approved")
+      .in("status", ["approved", "pending", "rejected"]) // a withdrawn request is not shown
       .gte("day", bounds.from)
       .lte("day", bounds.to)
       .order("start_time")
@@ -171,7 +223,19 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
       });
     return () => { alive = false; };
   }, [month, bounds.from, bounds.to, profile.id, version, permTick]);
-  const permsOf = (day: string): PermRow[] => (permRows && permRows.month === month ? permRows.byDay[day] || [] : []);
+  const requestsOf = (day: string): PermRow[] => (permRows && permRows.month === month ? permRows.byDay[day] || [] : []);
+  /** Approved only: what the calendar marks. Day details also lists pending and declined requests. */
+  const permsOf = (day: string) => requestsOf(day).filter((p) => p.status === "approved");
+  const permUsedMins = permRows && permRows.month === month ? Object.values(permRows.byDay).flat().filter((p) => p.status === "approved").reduce((a, p) => a + p.duration_minutes, 0) : 0;
+  const [permAllowance, setPermAllowance] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    let alive = true;
+    createClient().rpc("attendance_settings").then(({ data }) => {
+      const v = Number((data as { permission_max_minutes_month?: number } | null)?.permission_max_minutes_month);
+      if (alive && Number.isFinite(v)) setPermAllowance(v);
+    });
+    return () => { alive = false; };
+  }, []);
   React.useEffect(() => {
     let alive = true;
     createClient().from("company_holidays").select("day,name").gte("day", bounds.from).lte("day", bounds.to).then(({ data }) => {
@@ -337,15 +401,29 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
               </div>
             )}
             {holidayOf(sel.day) && <div className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-holiday"><PartyPopper size={13} className="shrink-0 mt-0.5" /><span>{holidayOf(sel.day)} was a company holiday{sel.status === "absent" ? " — this day is never counted as unpaid." : " — you worked, so it is recorded as worked."}</span></div>}
-            {permsOf(sel.day).map((p) => (
-              <div key={p.id} className="flex items-start gap-2 text-xs rounded-[var(--radius-sm)] p-2 tone-info">
-                <Clock size={13} className="shrink-0 mt-0.5" />
-                <span>Approved permission: <b>{p.start_time.slice(0, 5)}–{p.end_time.slice(0, 5)}</b> ({fmtMinutes(p.duration_minutes)}) — {p.reason}</span>
-              </div>
-            ))}
             {sel.corrected_by && <div className="text-xs rounded-[var(--radius-sm)] p-2 tone-info"><ShieldCheck size={12} className="inline mr-1" /> Corrected by a manager{sel.correction_note ? `: ${sel.correction_note}` : "."}</div>}
           </div>
         )}
+        {selected && requestsOf(selected).map((p) => {
+          const st = PERM_STATUS[p.status] || PERM_STATUS.pending;
+          const by = p.decided_by ? people.find((x) => x.id === p.decided_by)?.full_name : p.status === "pending" ? "your manager" : null;
+          return (
+            <div key={p.id} className="mt-3 rounded-[var(--radius-sm)] border p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: "var(--permission)" }}><Clock size={13} aria-hidden /> Permission</span>
+                <Pill tone={st.tone}>{st.label}</Pill>
+              </div>
+              <div className="num font-medium">{time12(p.start_time)} – {time12(p.end_time)} · {fmtMinutes(p.duration_minutes)}</div>
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+                <dt className="text-muted">Reason</dt><dd className="break-words">{p.reason}</dd>
+                {by && <><dt className="text-muted">{st.by}</dt><dd>{by}{p.decided_at ? ` · ${stamp(p.decided_at)}` : ""}</dd></>}
+                {p.decision_note && <><dt className="text-muted">Note</dt><dd className="break-words">{p.decision_note}</dd></>}
+                <dt className="text-muted">Requested</dt><dd>{stamp(p.created_at)}</dd>
+                <dt className="text-muted">This month</dt><dd className="num">{fmtMinutes(permUsedMins)}{permAllowance != null ? ` of ${fmtMinutes(permAllowance)}` : ""} used</dd>
+              </dl>
+            </div>
+          );
+        })}
       </div>
     </Card>
   );
@@ -401,7 +479,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                     const color = st ? ATT_STATUS_COLOR[st.status] || "var(--line-strong)" : undefined;
                     const Icon = st ? ATT_STATUS_ICON[st.status] : undefined;
                     const dayPerms = permsOf(day);
-                    const permMins = dayPerms.reduce((a, p) => a + p.duration_minutes, 0);
+                    const permText = dayPerms.map((p) => `permission ${permRange(p)}`).join(", ");
                     const inferredTitle = !d && st ? (st.status === "holiday" ? `${dayLabel(day)} · Company holiday — ${holidayOf(day)}` : st.status === "leave" ? `${dayLabel(day)} · On leave (approved)` : `${dayLabel(day)} · Absent — no clock-in on a working day`) : null;
                     const label: { text: string; color?: string } | null =
                       d?.missing_checkout && day !== today ? { text: "Missing Check-out", color: "var(--warn)" }
@@ -412,7 +490,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                       : st?.status === "remote" || st?.status === "wfh" ? { text: "Remote", color }
                       : st?.status === "half_day" ? { text: "Half Day", color }
                       : st?.status === "field" || st?.status === "travel" || st?.status === "training" ? { text: "Field", color }
-                      : permMins > 0 ? { text: `Perm · ${fmtMinutes(permMins)}`, color: "var(--info)" }
+                      : dayPerms.length ? { text: "Permission", color: "var(--permission)" }
                       : weekend && !d && !holidayOf(day) ? { text: "Week Off" }
                       : null;
                     return (
@@ -421,13 +499,28 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                         type="button"
                         onClick={() => openDay(day)}
                         aria-pressed={selected === day}
-                        className={cn("relative aspect-square min-h-[34px] rounded-[var(--radius-sm)] border text-xs num flex flex-col items-center justify-center gap-0.5 transition-transform hover:scale-[1.04]", day === today && "ring-2 ring-[var(--brand-2)]", selected === day && "border-[var(--fg)]", future && "opacity-40", weekend && !d && "sunken text-muted")}
+                        className={cn("@container relative overflow-hidden aspect-square min-h-[34px] rounded-[var(--radius-sm)] border text-xs num flex flex-col items-center justify-center gap-0.5 transition-transform hover:scale-[1.04]", day === today && "ring-2 ring-[var(--brand-2)]", selected === day && "border-[var(--fg)]", future && "opacity-40", weekend && !d && "sunken text-muted")}
                         style={color ? { background: `color-mix(in oklab, ${color} ${st?.status === "absent" ? 22 : 30}%, var(--bg-elev))`, borderColor: color } : undefined}
-                        title={inferredTitle ? inferredTitle : d ? `${dayLabel(day)} · ${ATT_STATUS_LABEL[d.status] || d.status}${d.absence_reason ? ` (${absenceText(d.absence_reason, d.absence_note)})` : ""}${d.late && d.status !== "late" ? " · late" : ""} · ${fmtMinutes(d.minutes_worked)}` : dayLabel(day)}
-                        aria-label={d ? `${dayLabel(day)}, ${ATT_STATUS_LABEL[d.status] || d.status}${d.late && d.status !== "late" ? ", late" : ""}` : st ? `${dayLabel(day)}, ${ATT_STATUS_LABEL[st.status]}` : dayLabel(day)}
+                        title={[inferredTitle ? inferredTitle : d ? `${dayLabel(day)} · ${ATT_STATUS_LABEL[d.status] || d.status}${d.absence_reason ? ` (${absenceText(d.absence_reason, d.absence_note)})` : ""}${d.late && d.status !== "late" ? " · late" : ""} · ${fmtMinutes(d.minutes_worked)}` : dayLabel(day), permText].filter(Boolean).join(" · ")}
+                        aria-label={[d ? `${dayLabel(day)}, ${ATT_STATUS_LABEL[d.status] || d.status}${d.late && d.status !== "late" ? ", late" : ""}` : st ? `${dayLabel(day)}, ${ATT_STATUS_LABEL[st.status]}` : dayLabel(day), permText].filter(Boolean).join(" · ")}
                       >
                         <span>{Number(day.slice(-2))}</span>
                         {label && <span className="text-[9px] sm:text-[10px] font-medium leading-tight tracking-tight max-w-full px-1 truncate" style={label.color ? { color: label.color } : undefined}>{label.text}</span>}
+                        {/* The bar is the person's shift, left to right; the filled part is when the permission is. */}
+                        {myShift && dayPerms.length > 0 && (
+                          /* Hour numbers only where the cell is wide enough to read them. */
+                          <span aria-hidden className="absolute inset-x-1.5 bottom-[19px] hidden h-2 text-[7px] leading-none text-muted @[88px]:block">
+                            {shiftHours(myShift).map((h) => <span key={h.pct} className="absolute" style={{ left: `${h.pct}%`, transform: `translateX(-${h.pct}%)` }}>{h.label}</span>)}
+                          </span>
+                        )}
+                        {myShift && dayPerms.length > 0 && (
+                          <span aria-hidden className="absolute inset-x-1.5 bottom-3 h-1.5 rounded-full overflow-hidden bg-[var(--line)]">
+                            {dayPerms.map((p) => {
+                              const band = permBand(p, myShift);
+                              return <span key={p.id} className="absolute inset-y-0 rounded-full" style={{ left: `${band.left}%`, width: `${band.width}%`, background: "var(--permission)" }} />;
+                            })}
+                          </span>
+                        )}
                         {Icon && <Icon size={9} strokeWidth={2.5} className="absolute bottom-0.5 left-0.5" style={{ color }} aria-hidden />}
                         {d?.late && d.status !== "late" && <Clock size={9} strokeWidth={2.5} className="absolute top-0.5 right-0.5" style={{ color: "var(--late)" }} aria-hidden />}
                         {d?.missing_checkout && day !== today && <AlertTriangle size={9} className="absolute bottom-0.5 right-0.5 text-warn" aria-hidden />}
@@ -449,6 +542,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                   );
                 })}
                 <span className="inline-flex items-center gap-1"><AlertTriangle size={11} className="text-warn" aria-hidden /> Missing check-out</span>
+                <span className="inline-flex items-center gap-1"><span aria-hidden className="w-4 h-1.5 rounded-full" style={{ background: "var(--permission)" }} /> Permission (placed by time)</span>
               </div>
             </div>
           </Card>

@@ -24,6 +24,7 @@
   --success-bg: #dcfce7;
   --warn: #b45309;
   --warn-bg: #fef3c7;
+  --permission: #0891b2; /* hourly permission bar on the attendance calendar */
   --late: #eab308; /* attendance "Late": yellow, so it never reads as Absent's red */
   --holiday: #be185d; /* company holiday: berry pink — distinct from Present's green, Absent's red, Leave's orange and Late's yellow */
   --holiday-bg: #fce7f3;
@@ -67,6 +68,7 @@
   --success-bg: rgba(22, 163, 74, 0.18);
   --warn: #fbbf24;
   --warn-bg: rgba(217, 119, 6, 0.18);
+  --permission: #22d3ee;
   --late: #facc15;
   --holiday: #f472b6;
   --holiday-bg: rgba(219, 39, 119, 0.22);
