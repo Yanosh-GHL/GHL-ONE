@@ -7,6 +7,13 @@ import { Button, Field, Input, Modal, Pill, Textarea, useToast } from "@/compone
 import { useSession } from "@/components/providers/SessionProvider";
 import { announceDataChange } from "@/components/providers/LiveDataProvider";
 import { fmtMinutes, istDay } from "@/components/attendance/attendanceUtils";
+import { useMyShift } from "@/components/attendance/useWorkingDays";
+
+/** "18:00" → "6:00 PM" */
+function time12(t: string) {
+  const [h, m] = t.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
+}
 
 function diffMinutes(from: string, to: string): number {
   const [h1, m1] = from.split(":").map(Number);
@@ -76,11 +83,25 @@ function PermissionForm({
   const validRange = mins > 0;
   const overDay = validRange && mins > maxMinutesDay;
   const overMonth = validRange && (usedMinutesMonth + mins) > maxMinutesMonth;
+  // The person's own hours on the date asked for; the database refuses anything outside them (0108/0109).
+  const currentShift = useMyShift();
+  const [schedules, setSchedules] = React.useState<{ effective_from: string; start_time: string; end_time: string }[]>([]);
+  React.useEffect(() => {
+    let alive = true;
+    createClient().from("work_schedules").select("effective_from,start_time,end_time").eq("user_id", profile.id).order("effective_from", { ascending: false }).then(({ data }) => {
+      if (alive) setSchedules(data || []);
+    });
+    return () => { alive = false; };
+  }, [profile.id]);
+  const dated = schedules.find((x) => x.effective_from <= day);
+  const myShift = dated ? { start: dated.start_time.slice(0, 5), end: dated.end_time.slice(0, 5) } : currentShift;
+  const outsideShift = !!myShift && myShift.start < myShift.end && validRange && (startTime < myShift.start || endTime > myShift.end);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!validRange) return toast.push("End time must be after start time", "danger");
     if (overDay) return toast.push(`Maximum ${fmtMinutes(maxMinutesDay)} per day — use half-day leave for longer absences`, "danger");
+    if (outsideShift && myShift) return toast.push(`Choose a time within your shift, ${time12(myShift.start)} to ${time12(myShift.end)}`, "danger");
     if (reason.trim().length < 5) return toast.push("Please provide a short reason (at least 5 characters)", "danger");
 
     setBusy(true);
@@ -113,6 +134,11 @@ function PermissionForm({
           <Input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} required />
         </Field>
       </div>
+      {myShift && (
+        <div className={outsideShift ? "text-xs text-danger" : "text-xs text-muted"}>
+          Your hours on this date are {time12(myShift.start)} to {time12(myShift.end)}.{outsideShift ? " Choose a time inside it." : ""}
+        </div>
+      )}
       <div className="flex items-center gap-2 flex-wrap text-xs">
         <Pill tone={validRange && !overDay ? "tone-info" : "tone-danger"} size="lg">
           <Clock size={11} /> {validRange ? fmtMinutes(mins) : "Invalid range"}
@@ -142,7 +168,7 @@ function PermissionForm({
       </Field>
       <div className="flex items-center justify-end gap-2 pt-1">
         <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button type="submit" variant="primary" loading={busy} disabled={!validRange || overDay}>Submit request</Button>
+        <Button type="submit" variant="primary" loading={busy} disabled={!validRange || overDay || outsideShift}>Submit request</Button>
       </div>
     </form>
   );

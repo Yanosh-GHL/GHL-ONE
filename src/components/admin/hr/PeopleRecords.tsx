@@ -197,7 +197,6 @@ function PersonDrawer({ person, data, onClose, onAction }: { person: HrPerson; d
   const [workMode, setWorkMode] = React.useState(person.work_mode);
   const [location, setLocation] = React.useState(person.location || "");
   const [shiftId, setShiftId] = React.useState(person.shift_id || "");
-  const [hours, setHours] = React.useState(person.working_hours || "");
   const [joined, setJoined] = React.useState(person.joined_at || "");
   const [probation, setProbation] = React.useState(person.probation_ends_on || "");
   const [languages, setLanguages] = React.useState(person.languages.join(", "));
@@ -237,7 +236,6 @@ function PersonDrawer({ person, data, onClose, onAction }: { person: HrPerson; d
       work_mode: workMode,
       location: location.trim() || null,
       shift_id: shiftId || null,
-      working_hours: hours.trim() || null,
       joined_at: joined || null,
       probation_ends_on: probation || null,
       languages: csvToList(languages),
@@ -328,7 +326,6 @@ function PersonDrawer({ person, data, onClose, onAction }: { person: HrPerson; d
                 {data.shifts.filter((s) => s.active || s.id === person.shift_id).map((s) => <option key={s.id} value={s.id}>{s.name} · {s.start_time.slice(0, 5)}–{s.end_time.slice(0, 5)}</option>)}
               </Select>
             </Field>
-            <Field label="Working hours"><Input value={hours} onChange={(e) => setHours(e.target.value)} placeholder="e.g. 09:30–18:30 IST" /></Field>
             <Field label="Joined on"><Input type="date" value={joined} onChange={(e) => setJoined(e.target.value)} /></Field>
             <Field label="Probation ends on" hint="A review is created automatically 7 days before."><Input type="date" value={probation} onChange={(e) => setProbation(e.target.value)} /></Field>
           </div>

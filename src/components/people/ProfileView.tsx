@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Mail, Phone, Clock, Globe, CalendarDays, Pencil, Video, PhoneCall, CalendarPlus, ListPlus, Briefcase, FolderKanban, Users, Palmtree, ExternalLink, ChevronRight, BellRing, Rss, ShieldCheck, MessageSquareHeart, Trophy, MessagesSquare } from "lucide-react";
+import { ArrowLeft, Mail, Phone, Globe, CalendarDays, Pencil, Video, PhoneCall, CalendarPlus, ListPlus, Briefcase, FolderKanban, Users, Palmtree, ExternalLink, ChevronRight, BellRing, Rss, ShieldCheck, MessageSquareHeart, Trophy, MessagesSquare } from "lucide-react";
 import { Avatar, Button, Card, CardHeader, EmptyState, Pill, Progress } from "@/components/ui";
 import { TaskRow, type TaskRowData } from "@/components/tasks/TaskBits";
 import { useSession } from "@/components/providers/SessionProvider";
@@ -13,6 +13,7 @@ import { ChatButton, RolePill } from "./PeopleBits";
 import { EntityLive } from "@/components/live/EntityLive";
 import { openCollaborate } from "@/components/live/liveStore";
 import { ProfileEditor } from "./ProfileEditor";
+import { WorkHours } from "./WorkHours";
 import { NotificationSettings } from "./NotificationSettings";
 import { PushOptIn } from "@/components/notifications/PushOptIn";
 import { CalendarFeedCard } from "@/components/calendar/CalendarFeedCard";
@@ -257,7 +258,7 @@ export function ProfileView({ person, tasks, projects, reports, leaves, edit, fo
             <div className="px-[var(--s4)] pb-[var(--s4)] space-y-2 text-sm">
               <a href={`mailto:${person.email}`} className="flex items-center gap-2 hover:underline min-w-0"><Mail size={14} className="text-muted shrink-0" /><span className="truncate">{person.email}</span><ExternalLink size={11} className="text-muted" /></a>
               {person.phone ? <a href={`tel:${person.phone}`} className="flex items-center gap-2 hover:underline"><Phone size={14} className="text-muted shrink-0" />{person.phone}</a> : <div className="flex items-center gap-2 text-muted"><Phone size={14} /> No phone</div>}
-              <div className="flex items-center gap-2"><Clock size={14} className="text-muted shrink-0" />{person.working_hours || "—"}</div>
+              {!editing && <WorkHours userId={person.id} self={self} />}
               <div className="flex items-center gap-2"><Globe size={14} className="text-muted shrink-0" />{person.timezone || "—"}</div>
               <div className="flex items-center gap-2"><CalendarDays size={14} className="text-muted shrink-0" />{person.joined_at ? `Joined ${fmtDate(person.joined_at)}` : "Join date unknown"}</div>
               {person.last_seen_at && <div className="text-[11px] text-muted pl-6">Last seen {ago(person.last_seen_at)}</div>}

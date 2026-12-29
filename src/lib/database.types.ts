@@ -14,6 +14,133 @@ export type Database = {
   }
   public: {
     Tables: {
+      work_schedules: {
+        Row: {
+          applied: boolean
+          created_at: string
+          effective_from: string
+          end_time: string
+          id: string
+          org_id: string
+          set_by: string | null
+          start_time: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          applied?: boolean
+          created_at?: string
+          effective_from: string
+          end_time: string
+          id?: string
+          org_id: string
+          set_by?: string | null
+          start_time: string
+          user_id: string
+        }
+        Update: {
+          applied?: boolean
+          created_at?: string
+          effective_from?: string
+          end_time?: string
+          id?: string
+          org_id?: string
+          set_by?: string | null
+          start_time?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "work_schedules_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_schedules_set_by_fkey"
+            columns: ["set_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "work_schedules_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      schedule_change_requests: {
+        Row: {
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          decision_note: string | null
+          effective_from: string
+          end_time: string
+          id: string
+          note: string | null
+          org_id: string
+          start_time: string
+          status: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          effective_from: string
+          end_time: string
+          id?: string
+          note?: string | null
+          org_id: string
+          start_time: string
+          status?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          decision_note?: string | null
+          effective_from?: string
+          end_time?: string
+          id?: string
+          note?: string | null
+          org_id?: string
+          start_time?: string
+          status?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "schedule_change_requests_decided_by_fkey"
+            columns: ["decided_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedule_change_requests_org_id_fkey"
+            columns: ["org_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "schedule_change_requests_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       access_events: {
         Row: {
           created_at: string
@@ -14163,6 +14290,34 @@ export type Database = {
       }
     }
     Functions: {
+      can_manage_schedules: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      set_work_schedule: {
+        Args: { p_from: string; p_start: string; p_user: string }
+        Returns: undefined
+      }
+      request_schedule_change: {
+        Args: { p_from: string; p_note?: string; p_start: string }
+        Returns: string
+      }
+      decide_schedule_change: {
+        Args: { p_approve: boolean; p_id: string; p_note?: string }
+        Returns: undefined
+      }
+      cancel_schedule_request: { Args: { p_id: string }; Returns: undefined }
+      work_schedule_info: { Args: { p_user: string }; Returns: Json }
+      set_department_schedule: {
+        Args: {
+          p_default: string
+          p_department: string
+          p_earliest: string
+          p_hours: number
+          p_latest: string
+        }
+        Returns: undefined
+      }
       access_audit: {
         Args: {
           p_action?: string

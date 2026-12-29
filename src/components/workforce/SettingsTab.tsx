@@ -6,6 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button, Card, CardHeader, Field, Input, Select, useToast } from "@/components/ui";
 import { Switch } from "@/components/admin/AdminBits";
 import { parseSettings, PRIVACY_PRINCIPLE, type AttendanceSettings } from "./lib";
+import { TeamHoursCard } from "./TeamHoursCard";
 
 type NumKey = { [K in keyof AttendanceSettings]: AttendanceSettings[K] extends number ? K : never }[keyof AttendanceSettings];
 type BoolKey = { [K in keyof AttendanceSettings]: AttendanceSettings[K] extends boolean ? K : never }[keyof AttendanceSettings];
@@ -54,6 +55,7 @@ export function SettingsTab({ initial }: { initial: AttendanceSettings }) {
   }
 
   return (
+    <div className="space-y-[var(--s3)]">
     <form onSubmit={save} className="space-y-[var(--s3)]">
       <div className="rounded-[var(--radius-sm)] border border-[var(--success)] tone-success px-3 py-2 text-sm flex items-start gap-2"><ShieldCheck size={15} className="shrink-0 mt-0.5" /> {PRIVACY_PRINCIPLE}</div>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-[var(--s3)] items-start">
@@ -97,5 +99,7 @@ export function SettingsTab({ initial }: { initial: AttendanceSettings }) {
         </div>
       </div>
     </form>
+    <TeamHoursCard />
+    </div>
   );
 }

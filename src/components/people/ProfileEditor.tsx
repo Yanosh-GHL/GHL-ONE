@@ -13,6 +13,7 @@ import { PRESENCE_LABEL } from "./types";
 import { useIsHr } from "./EmployeeSelfService";
 import { saveErrorMessage, NOT_SAVED_PERMISSION } from "@/lib/saveErrors";
 import { SKILL_CATALOG, SKILL_NOT_LISTED, canonicalSkill } from "@/lib/skills";
+import { WorkHours } from "./WorkHours";
 
 const ROLES: RoleLevel[] = ["super_admin", "director", "executive", "department_head", "manager", "team_lead", "employee", "intern", "consultant", "vendor", "guest"];
 const TIMEZONES = ["Asia/Kolkata", "Asia/Dubai", "Asia/Singapore", "Europe/London", "Europe/Berlin", "America/New_York", "America/Los_Angeles", "Australia/Sydney"];
@@ -122,7 +123,6 @@ export function ProfileEditor({ person, onDone }: { person: Profile; onDone?: ()
   const [fullName, setFullName] = React.useState(person.full_name);
   const [designation, setDesignation] = React.useState(person.designation || "");
   const [phone, setPhone] = React.useState(person.phone || "");
-  const [hours, setHours] = React.useState(person.working_hours || "");
   const [tz, setTz] = React.useState(person.timezone || "Asia/Kolkata");
   const [skills, setSkills] = React.useState<string[]>(person.skills || []);
   const [statusText, setStatusText] = React.useState(person.status_text || "");
@@ -196,7 +196,6 @@ export function ProfileEditor({ person, onDone }: { person: Profile; onDone?: ()
       full_name: fullName.trim() || person.full_name,
       designation: designation.trim() || null,
       phone: phone.trim() || null,
-      working_hours: hours.trim() || null,
       timezone: tz,
       skills,
       status_text: statusText.trim() || null,
@@ -255,7 +254,10 @@ export function ProfileEditor({ person, onDone }: { person: Profile; onDone?: ()
         <Field label="Full name"><Input value={fullName} onChange={(e) => setFullName(e.target.value)} required /></Field>
         <Field label="Designation"><Input value={designation} onChange={(e) => setDesignation(e.target.value)} placeholder="e.g. Senior Designer" /></Field>
         <Field label="Phone"><Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 …" inputMode="tel" /></Field>
-        <Field label="Working hours"><Input value={hours} onChange={(e) => setHours(e.target.value)} placeholder="09:30–18:30 IST" /></Field>
+        <div>
+          <div className="text-xs font-medium mb-1">Working hours</div>
+          <WorkHours userId={person.id} self={self} />
+        </div>
         <Field label="Timezone">
           <Select value={tz} onChange={(e) => setTz(e.target.value)}>
             {[...TIMEZONES, ...(TIMEZONES.includes(tz) ? [] : [tz])].map((z) => <option key={z} value={z}>{z}</option>)}

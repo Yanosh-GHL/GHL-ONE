@@ -202,6 +202,19 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
   const [permRows, setPermRows] = React.useState<{ month: string; byDay: Record<string, PermRow[]> } | null>(null);
   const [permTick, setPermTick] = React.useState(0);
   React.useEffect(() => onData(["hourly_permissions"], () => setPermTick((v) => v + 1)), []);
+  /* Hours that changed on a date (0109): the bar on an earlier day keeps the hours of that day. */
+  const [schedules, setSchedules] = React.useState<{ effective_from: string; start_time: string; end_time: string }[]>([]);
+  React.useEffect(() => {
+    let alive = true;
+    createClient().from("work_schedules").select("effective_from,start_time,end_time").eq("user_id", profile.id).order("effective_from", { ascending: false }).then(({ data }) => {
+      if (alive) setSchedules(data || []);
+    });
+    return () => { alive = false; };
+  }, [profile.id, version]);
+  const shiftOn = (day: string) => {
+    const s = schedules.find((x) => x.effective_from <= day);
+    return s ? { start: s.start_time.slice(0, 5), end: s.end_time.slice(0, 5) } : myShift;
+  };
   React.useEffect(() => {
     let alive = true;
     createClient()
@@ -510,13 +523,13 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                         {myShift && dayPerms.length > 0 && (
                           /* Hour numbers only where the cell is wide enough to read them. */
                           <span aria-hidden className="absolute inset-x-1.5 bottom-[19px] hidden h-2 text-[7px] leading-none text-muted @[88px]:block">
-                            {shiftHours(myShift).map((h) => <span key={h.pct} className="absolute" style={{ left: `${h.pct}%`, transform: `translateX(-${h.pct}%)` }}>{h.label}</span>)}
+                            {shiftHours(shiftOn(day) ?? myShift).map((h) => <span key={h.pct} className="absolute" style={{ left: `${h.pct}%`, transform: `translateX(-${h.pct}%)` }}>{h.label}</span>)}
                           </span>
                         )}
                         {myShift && dayPerms.length > 0 && (
                           <span aria-hidden className="absolute inset-x-1.5 bottom-3 h-1.5 rounded-full overflow-hidden bg-[var(--line)]">
                             {dayPerms.map((p) => {
-                              const band = permBand(p, myShift);
+                              const band = permBand(p, shiftOn(day) ?? myShift);
                               return <span key={p.id} className="absolute inset-y-0 rounded-full" style={{ left: `${band.left}%`, width: `${band.width}%`, background: "var(--permission)" }} />;
                             })}
                           </span>
