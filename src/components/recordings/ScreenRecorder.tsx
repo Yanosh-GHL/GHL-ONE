@@ -11,7 +11,7 @@ import { Button, Field, Input, Modal, Pill, Select, Textarea, useToast } from "@
 import { useSession } from "@/components/providers/SessionProvider";
 import { createClient } from "@/lib/supabase/client";
 import { callAI } from "@/lib/ai/types";
-import { cn } from "@/lib/utils";
+import { cn, fmtDate } from "@/lib/utils";
 import { CAPTION_LANGS, fmtDuration, type RecordingChapter, type RecordingKind, type RecordingSummary } from "@/lib/live/types";
 import { CAPTURE_MODES, MODE_KIND, useRecorder, type CaptureMode } from "./useRecorder";
 import { RecordingEditor } from "./RecordingEditor";
@@ -411,7 +411,7 @@ export function ScreenRecorder({
 }
 
 function defaultTitle(mode: CaptureMode, kind: RecordingKind) {
-  const when = new Date().toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const when = fmtDate(new Date().toISOString(), true);
   if (kind === "async_update") return `Async update · ${when}`;
   if (kind === "video_note") return `Video note · ${when}`;
   const label = CAPTURE_MODES.find((m) => m.mode === mode)?.label || "Recording";

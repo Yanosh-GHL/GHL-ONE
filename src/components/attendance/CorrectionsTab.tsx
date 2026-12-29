@@ -8,7 +8,7 @@ import { Button, Card, CardHeader, EmptyState, Field, Input, Pill, Select, Skele
 import { PersonPicker } from "@/components/pickers";
 import { PersonChip } from "@/components/tasks/TaskBits";
 import { useSession } from "@/components/providers/SessionProvider";
-import { ago, fmtDate, humanize, isManagerPlus, type Tables } from "@/lib/utils";
+import { fmtClock, ago, fmtDate, humanize, isManagerPlus, type Tables } from "@/lib/utils";
 import { ATT_STATUS_LABEL, ATT_STATUS_TONE, CORRECTABLE_STATUSES, dayLabel, istDay, type AttendanceDay } from "./attendanceUtils";
 import { useServerState } from "@/lib/useServerState";
 
@@ -126,7 +126,7 @@ function RequestCorrection({ hrDepartmentId, serviceId, initialRequests }: { hrD
       .insert({
         org_id: profile.org_id!, department_id: hrDepartmentId, service_id: serviceId, requester_id: profile.id, requester_department_id: profile.department_id,
         title: "Attendance correction", details: `${dayLabel(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} should be ${ATT_STATUS_LABEL[what]}.${leftAt ? ` I left at ${leftAt}.` : ""} ${details.trim()}`,
-        form_data: { day, what: `${ATT_STATUS_LABEL[what]}${leftAt ? ` · left at ${leftAt}` : ""} — ${details.trim()}`, status: what, ...(leftAt ? { actual_out: leftAt, kind: "checkout_time" } : {}) }, priority: "normal",
+        form_data: { day, what: `${ATT_STATUS_LABEL[what]}${leftAt ? ` · left at ${fmtClock(leftAt)}` : ""} — ${details.trim()}`, status: what, ...(leftAt ? { actual_out: leftAt, kind: "checkout_time" } : {}) }, priority: "normal",
       })
       .select("id,title,status,created_at,form_data,details,owner_id")
       .single();

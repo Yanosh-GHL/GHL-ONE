@@ -1,5 +1,6 @@
 import type { Database } from "@/lib/database.types";
 import type { Tables } from "@/lib/utils";
+import { fmtClock } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ types */
 export type AttendanceEvent = Tables<"attendance_events">;
@@ -81,10 +82,14 @@ const timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: IST, hour: "2-digit
 export function istDay(d: Date | string | number = new Date()) {
   return dayFmt.format(typeof d === "string" || typeof d === "number" ? new Date(d) : d);
 }
-/** HH:MM in IST. */
+/** "14:05" in IST, for sums and comparisons. Show people `istTime` instead. */
+export function istHM(d: Date | string) {
+  return timeFmt.format(typeof d === "string" ? new Date(d) : d);
+}
+/** "2:05 PM" in IST. */
 export function istTime(d?: Date | string | null) {
   if (!d) return "—";
-  return timeFmt.format(typeof d === "string" ? new Date(d) : d);
+  return fmtClock(istHM(d));
 }
 /** ISO timestamps bounding an IST calendar day. */
 export function istDayRange(day: string) {
@@ -126,7 +131,7 @@ export function fmtHours(min: number | null | undefined) {
   return ((min || 0) / 60).toFixed(1);
 }
 export function hhmm(t?: string | null) {
-  return t ? t.slice(0, 5) : "";
+  return fmtClock(t);
 }
 
 /* ------------------------------------------------------------ clock state */

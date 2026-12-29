@@ -4,7 +4,7 @@ import * as React from "react";
 import { CheckCircle2, CircleDashed, RefreshCw, ShieldCheck, ShieldX, TriangleAlert } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button, Card, Pill, Select, Spinner } from "@/components/ui";
-import { cn } from "@/lib/utils";
+import { cn, fmtDate } from "@/lib/utils";
 import { rpcError } from "./lib";
 
 /* Every list is optional: the database report has not sent `child_tables_no_org` since 0050, and
@@ -187,7 +187,7 @@ export function IsolationReport({ companies, className }: { companies?: { org_id
                 </div>
               );
             })}
-            <div className="text-[11px] text-muted pt-1 border-t">Checked {new Date(report.checked_at).toLocaleString()}</div>
+            <div className="text-[11px] text-muted pt-1 border-t">Checked {fmtDate(report.checked_at, true)}</div>
           </div>
         )}
       </Card>

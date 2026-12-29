@@ -10,7 +10,7 @@ import { DepartmentPicker } from "@/components/pickers";
 import { PersonChip } from "@/components/tasks/TaskBits";
 import { useSession } from "@/components/providers/SessionProvider";
 import { Blink, useSeen } from "@/components/providers/ActivityProvider";
-import { ago, cn, fmtDate, fmtTime, type Tables } from "@/lib/utils";
+import { fmtClock, ago, cn, fmtDate, fmtTime, type Tables } from "@/lib/utils";
 import { WEEKDAYS, addDaysLocal, friendlyError, localDay, useTouchModule } from "@/components/intel/lib";
 
 export type OfficeHourRow = Tables<"office_hours">;
@@ -77,7 +77,7 @@ export function OfficeHours({ hours, slots }: { hours: OfficeHourRow[]; slots: S
                 <Card key={h.id} className="p-[var(--s3)] flex flex-col gap-2">
                   <div className="flex items-center gap-2"><PersonChip id={h.host_id} size={26} /><Blink zone={`user:${h.host_id}`} />{h.department_id && <Pill tone="tone-neutral" className="ml-auto">{departments.find((d) => d.id === h.department_id)?.name}</Pill>}</div>
                   <div className="font-medium text-sm">{h.title}</div>
-                  <div className="text-xs text-muted num">{WEEKDAYS[h.weekday - 1]} · {h.start_time.slice(0, 5)}–{h.end_time.slice(0, 5)} · {h.slot_minutes}-min slots</div>
+                  <div className="text-xs text-muted num">{WEEKDAYS[h.weekday - 1]} · {fmtClock(h.start_time)}–{fmtClock(h.end_time)} · {h.slot_minutes}-min slots</div>
                   {h.note && <div className="text-xs text-2">{h.note}</div>}
                   <div className="mt-auto pt-1"><Button size="sm" variant={h.host_id === profile.id ? "secondary" : "primary"} disabled={h.host_id === profile.id} onClick={() => setBooking(h)}>{h.host_id === profile.id ? "Your office hours" : "Book a slot"}</Button></div>
                 </Card>
@@ -122,7 +122,7 @@ export function OfficeHours({ hours, slots }: { hours: OfficeHourRow[]; slots: S
             {hosting.length === 0 ? <EmptyState title="You have not published office hours" hint="Publish a weekly window and colleagues can book you without a meeting request." className="py-[var(--s4)]" /> : (
               <div className="divide-y border-t">{hosting.map((h) => (
                 <div key={h.id} className={cn("px-[var(--s4)] py-2.5 flex items-center gap-3 text-sm", !h.active && "opacity-60")}>
-                  <div className="min-w-0 flex-1"><div className="font-medium">{h.title}</div><div className="text-xs text-muted num">{WEEKDAYS[h.weekday - 1]} · {h.start_time.slice(0, 5)}–{h.end_time.slice(0, 5)} · {h.slot_minutes} min</div></div>
+                  <div className="min-w-0 flex-1"><div className="font-medium">{h.title}</div><div className="text-xs text-muted num">{WEEKDAYS[h.weekday - 1]} · {fmtClock(h.start_time)}–{fmtClock(h.end_time)} · {h.slot_minutes} min</div></div>
                   <Pill tone={h.active ? "tone-success" : "tone-muted"}>{h.active ? "Active" : "Paused"}</Pill>
                   <Button size="xs" variant="ghost" onClick={() => toggleHours(h)}>{h.active ? "Pause" : "Resume"}</Button>
                   <button type="button" onClick={() => removeHours(h)} className="text-muted hover:text-[var(--danger)]" aria-label="Remove"><Trash2 size={13} /></button>
@@ -181,7 +181,7 @@ function BookSlotModal({ h, taken, onClose, onDone }: { h: OfficeHourRow; taken:
   return (
     <Modal open onClose={onClose} title={`Book · ${h.title}`} width={520}>
       <form onSubmit={book} className="space-y-3">
-        <div className="text-xs text-muted inline-flex items-center gap-1.5">With <PersonChip id={h.host_id} size={14} /> · {WEEKDAYS[h.weekday - 1]}s {h.start_time.slice(0, 5)}–{h.end_time.slice(0, 5)} · {h.slot_minutes} min</div>
+        <div className="text-xs text-muted inline-flex items-center gap-1.5">With <PersonChip id={h.host_id} size={14} /> · {WEEKDAYS[h.weekday - 1]}s {fmtClock(h.start_time)}–{fmtClock(h.end_time)} · {h.slot_minutes} min</div>
         <Field label="Slot">
           <Select value={pick || ""} onChange={(e) => setPick(e.target.value || null)} required>
             <option value="">Choose a time…</option>

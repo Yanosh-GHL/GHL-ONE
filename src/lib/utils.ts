@@ -115,12 +115,20 @@ export function initials(name?: string | null) {
 export function fmtDate(d?: string | Date | null, withTime = false) {
   if (!d) return "";
   const date = typeof d === "string" ? new Date(d) : d;
-  return format(date, withTime ? "d MMM yyyy, HH:mm" : "d MMM yyyy");
+  return format(date, withTime ? "d MMM yyyy, h:mm a" : "d MMM yyyy");
 }
 
 export function fmtTime(d?: string | Date | null) {
   if (!d) return "";
-  return format(typeof d === "string" ? new Date(d) : d, "HH:mm");
+  return format(typeof d === "string" ? new Date(d) : d, "h:mm a");
+}
+
+/** A clock time such as "14:00" or "14:00:00" → "2:00 PM". The app shows 12-hour time everywhere. */
+export function fmtClock(t?: string | null) {
+  if (!t) return "";
+  const [h, m] = t.split(":").map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return t;
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
 }
 
 export function relDate(d?: string | Date | null) {

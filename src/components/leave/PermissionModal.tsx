@@ -8,12 +8,7 @@ import { useSession } from "@/components/providers/SessionProvider";
 import { announceDataChange } from "@/components/providers/LiveDataProvider";
 import { fmtMinutes, istDay } from "@/components/attendance/attendanceUtils";
 import { useMyShift } from "@/components/attendance/useWorkingDays";
-
-/** "18:00" → "6:00 PM" */
-function time12(t: string) {
-  const [h, m] = t.split(":").map(Number);
-  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
-}
+import { fmtClock } from "@/lib/utils";
 
 function diffMinutes(from: string, to: string): number {
   const [h1, m1] = from.split(":").map(Number);
@@ -101,7 +96,7 @@ function PermissionForm({
     e.preventDefault();
     if (!validRange) return toast.push("End time must be after start time", "danger");
     if (overDay) return toast.push(`Maximum ${fmtMinutes(maxMinutesDay)} per day — use half-day leave for longer absences`, "danger");
-    if (outsideShift && myShift) return toast.push(`Choose a time within your shift, ${time12(myShift.start)} to ${time12(myShift.end)}`, "danger");
+    if (outsideShift && myShift) return toast.push(`Choose a time within your shift, ${fmtClock(myShift.start)} to ${fmtClock(myShift.end)}`, "danger");
     if (reason.trim().length < 5) return toast.push("Please provide a short reason (at least 5 characters)", "danger");
 
     setBusy(true);
@@ -136,7 +131,7 @@ function PermissionForm({
       </div>
       {myShift && (
         <div className={outsideShift ? "text-xs text-danger" : "text-xs text-muted"}>
-          Your hours on this date are {time12(myShift.start)} to {time12(myShift.end)}.{outsideShift ? " Choose a time inside it." : ""}
+          Your hours on this date are {fmtClock(myShift.start)} to {fmtClock(myShift.end)}.{outsideShift ? " Choose a time inside it." : ""}
         </div>
       )}
       <div className="flex items-center gap-2 flex-wrap text-xs">

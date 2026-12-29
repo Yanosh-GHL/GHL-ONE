@@ -10,7 +10,7 @@ import { Avatar, Button, Card, CardHeader, EmptyState, Field, Input, Modal, Pill
 import { DepartmentPicker, PersonPicker } from "@/components/pickers";
 import { useSession } from "@/components/providers/SessionProvider";
 import { Blink } from "@/components/providers/ActivityProvider";
-import { cn, fmtDate, isAdminRole, ROLE_LABEL, type RoleLevel } from "@/lib/utils";
+import { fmtClock, cn, fmtDate, isAdminRole, ROLE_LABEL, type RoleLevel } from "@/lib/utils";
 import { RolePill } from "@/components/people/PeopleBits";
 import { Note, Switch } from "../AdminBits";
 import { csvToList, daysUntil, EMPLOYMENT_LABEL, EMPLOYMENT_TYPES, parseEmergency, todayIso, WORK_MODE_LABEL, WORK_MODES, type HrData, type HrPerson } from "./lib";
@@ -323,7 +323,7 @@ function PersonDrawer({ person, data, onClose, onAction }: { person: HrPerson; d
             <Field label="Shift">
               <Select value={shiftId} onChange={(e) => setShiftId(e.target.value)}>
                 <option value="">Default hours</option>
-                {data.shifts.filter((s) => s.active || s.id === person.shift_id).map((s) => <option key={s.id} value={s.id}>{s.name} · {s.start_time.slice(0, 5)}–{s.end_time.slice(0, 5)}</option>)}
+                {data.shifts.filter((s) => s.active || s.id === person.shift_id).map((s) => <option key={s.id} value={s.id}>{s.name} · {fmtClock(s.start_time)}–{fmtClock(s.end_time)}</option>)}
               </Select>
             </Field>
             <Field label="Joined on"><Input type="date" value={joined} onChange={(e) => setJoined(e.target.value)} /></Field>

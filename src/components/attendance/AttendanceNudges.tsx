@@ -6,7 +6,7 @@ import { Clock, Loader2, LogOut, Send, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button, Input } from "@/components/ui";
 import { useSession } from "@/components/providers/SessionProvider";
-import { cn } from "@/lib/utils";
+import { fmtClock, cn } from "@/lib/utils";
 import { ClockFailure, useClockController } from "./ClockWidget";
 import { dayLabel, istDay, istTime } from "./attendanceUtils";
 import { onAttendanceChange } from "./attendanceLive";
@@ -122,7 +122,7 @@ function StillClockedIn({ className }: { className?: string }) {
     <div className={cn("card px-[var(--s3)] py-2.5 border-[var(--warn)]", className)} role="status">
       <div className="flex items-center gap-2 flex-wrap text-sm">
         <Clock size={15} className="text-[var(--warn)] shrink-0" />
-        <span className="flex-1 min-w-[12rem]">You are still clocked in — your shift ended at <span className="num">{shift.end}</span>. Clock out before you leave so your day is recorded correctly.</span>
+        <span className="flex-1 min-w-[12rem]">You are still clocked in — your shift ended at <span className="num">{fmtClock(shift.end)}</span>. Clock out before you leave so your day is recorded correctly.</span>
         <Button size="sm" variant="danger" onClick={() => c.act("clock_out")} disabled={busy} aria-busy={clockingOut}>
           {clockingOut ? <><Loader2 size={14} className="animate-spin" /> Saving…</> : <><LogOut size={14} /> Clock out</>}
         </Button>
@@ -215,7 +215,7 @@ function AutoClosedFollowUp({ className }: { className?: string }) {
         org_id: profile.org_id!, department_id: hr.id, service_id: service?.id ?? null, requester_id: profile.id, requester_department_id: profile.department_id,
         title: "Attendance correction",
         details: `${dayLabel(item.day, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}: I left at ${value}. The day was closed automatically at ${item.autoOut} because no check-out was recorded. Please correct the check-out time (Attendance → Corrections → Correct a day → Check-out time).`,
-        form_data: { day: item.day, what: `Check-out ${value} (closed automatically at ${item.autoOut})`, actual_out: value, auto_out: item.autoOut, kind: "checkout_time" },
+        form_data: { day: item.day, what: `Check-out ${fmtClock(value)} (closed automatically at ${item.autoOut})`, actual_out: value, auto_out: item.autoOut, kind: "checkout_time" },
         priority: "normal",
       }).select("id").maybeSingle();
       if (err) { setError(err.message); return; }

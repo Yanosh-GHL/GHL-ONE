@@ -44,11 +44,11 @@ export function dayLabel(iso: string) {
 }
 
 export function timeLabel(iso: string) {
-  return format(new Date(iso), "HH:mm");
+  return format(new Date(iso), "h:mm a");
 }
 
 export function fullStamp(iso: string) {
-  return format(new Date(iso), "d MMM yyyy, HH:mm");
+  return format(new Date(iso), "d MMM yyyy, h:mm a");
 }
 
 /** Same author within the grouping window, same day, both plain (non-system) messages. */

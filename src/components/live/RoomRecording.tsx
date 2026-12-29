@@ -10,6 +10,7 @@
  * The room's own captions (`live_transcripts` for this room, from the moment recording started)
  * ride along as the recording's transcript so the summary has something to work with.
  */
+import { fmtDate } from "@/lib/utils";
 import * as React from "react";
 import Link from "next/link";
 import { Play, Sparkles } from "lucide-react";
@@ -106,7 +107,7 @@ export function useRoomRecording(args: UseRoomRecordingArgs) {
         audienceIds(c.roomId, c.meId).catch(() => [c.meId]),
         transcriptLines(c.roomId, startedAtRef.current).catch(() => [] as TranscriptLine[]),
       ]);
-      const title = `${c.roomTitle || "Live room"} — ${new Date().toLocaleString(undefined, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}`;
+      const title = `${c.roomTitle || "Live room"} — ${fmtDate(new Date().toISOString(), true)}`;
 
       const res = await saveRecording(supabase, {
         orgId: c.orgId,

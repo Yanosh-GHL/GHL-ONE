@@ -9,7 +9,7 @@ import Link from "next/link";
 import { Maximize2, Minimize2, MonitorUp, PencilRuler, FileText, LayoutGrid, ExternalLink, Camera, MousePointer2 } from "lucide-react";
 import { Track } from "livekit-client";
 import { Button, EmptyState } from "@/components/ui";
-import { cn } from "@/lib/utils";
+import { cn, fmtDate } from "@/lib/utils";
 import type { StageMode } from "@/lib/live/types";
 import type { PeerView } from "./useLiveKit";
 import { AudioSink, VideoTile, useTrackElement } from "./VideoTile";
@@ -291,7 +291,7 @@ export function Stage(props: StageProps) {
           </div>
         )}
 
-        {confidentialFor && <Watermark text={`${confidentialFor} · ${new Date().toLocaleString()}`} />}
+        {confidentialFor && <Watermark text={`${confidentialFor} · ${fmtDate(new Date().toISOString(), true)}`} />}
       </div>
 
       {props.audio && <AudioSink peers={peers} />}

@@ -144,7 +144,7 @@ export function TimesheetTab({ tasks }: { tasks: TaskLite[] }) {
             <div className="divide-y border-t">
               {entries.map((e) => (
                 <div key={e.id} className="flex items-center gap-3 px-[var(--s4)] py-2 row-hover">
-                  <span className="text-xs num text-muted w-[92px] shrink-0">{istTime(e.started_at)} – {e.ended_at ? istTime(e.ended_at) : "…"}</span>
+                  <span className="text-xs num text-muted w-[136px] shrink-0">{istTime(e.started_at)} – {e.ended_at ? istTime(e.ended_at) : "…"}</span>
                   <div className="min-w-0 flex-1">
                     <div className="text-sm truncate">{e.task_id ? <Link href={`/tasks/${e.task_id}`} className="hover:underline">{taskTitle(e.task_id) || "Task"}</Link> : e.meeting_id ? <Link href={`/meetings/${e.meeting_id}`} className="hover:underline inline-flex items-center gap-1"><Video size={12} /> Meeting</Link> : e.note || "Untitled entry"}</div>
                     {e.note && e.task_id && <div className="text-[11px] text-muted truncate">{e.note}</div>}

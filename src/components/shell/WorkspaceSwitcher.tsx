@@ -32,7 +32,7 @@ async function fetchWorkspaces(): Promise<Workspace[] | null> {
   return (data || []) as unknown as Workspace[];
 }
 
-const istHM = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false });
+const istHM = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit", hour12: true });
 const visitOpen = (w: Workspace) => !!w.visit_ends_at && new Date(w.visit_ends_at).getTime() > Date.now();
 
 export function WorkspaceSwitcher({ className }: { className?: string }) {

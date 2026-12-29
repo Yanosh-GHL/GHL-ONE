@@ -6,6 +6,7 @@ import { Check, Clock, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button, Field, Input, Pill, Select, useToast } from "@/components/ui";
 import { fmtMinutes, istDay, addDays } from "@/components/attendance/attendanceUtils";
+import { fmtClock } from "@/lib/utils";
 
 type Hours = { start: string; end: string };
 type Info = Hours & {
@@ -19,9 +20,7 @@ type Info = Hours & {
 
 const toMins = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
 const hhmm = (v: number) => `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`;
-/** "18:00" → "6:00 PM" */
-export const time12 = (t: string) => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`; };
-const range = (x: Hours) => `${time12(x.start)} – ${time12(x.end)}`;
+const range = (x: Hours) => `${fmtClock(x.start)} – ${fmtClock(x.end)}`;
 const dayText = (d: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "UTC", day: "numeric", month: "short", year: "numeric" }).format(new Date(`${d}T00:00:00Z`));
 
 /**
@@ -112,12 +111,12 @@ export function WorkHours({ userId, self }: { userId: string; self: boolean }) {
           <div className="grid grid-cols-2 gap-2">
             <Field label="Start time">
               <Select value={start} onChange={(e) => setStart(e.target.value)}>
-                {options.map((o) => <option key={o} value={o}>{time12(o)}</option>)}
+                {options.map((o) => <option key={o} value={o}>{fmtClock(o)}</option>)}
               </Select>
             </Field>
             <Field label="Effective from"><Input type="date" value={from} min={earliestDay} onChange={(e) => setFrom(e.target.value)} /></Field>
           </div>
-          {start && <div className="text-xs text-muted">Ends {time12(endFor(start))} ({fmtMinutes(info.rule.minutes)}, {info.team}). Earlier days keep their old hours.</div>}
+          {start && <div className="text-xs text-muted">Ends {fmtClock(endFor(start))} ({fmtMinutes(info.rule.minutes)}, {info.team}). Earlier days keep their old hours.</div>}
           <div className="flex justify-end gap-2">
             <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
             <Button type="button" size="sm" variant="primary" loading={busy} onClick={submit}>{info.can_set ? "Save hours" : "Request change"}</Button>

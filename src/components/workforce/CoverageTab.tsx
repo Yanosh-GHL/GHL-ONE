@@ -227,7 +227,7 @@ export function CoverageTab({ today, initialRequirements, canEdit }: { today: st
                     <td className="px-2 py-1.5 text-right whitespace-nowrap">
                       {canEdit && (
                         <>
-                          <button className="btn btn-ghost btn-xs btn-icon" aria-label="Edit" onClick={() => setDraft({ id: r.id, department_id: r.department_id, label: r.label || "", days: r.days, from_time: hhmm(r.from_time), to_time: hhmm(r.to_time), min_people: r.min_people, max_leave_same_day: r.max_leave_same_day })}><Pencil size={13} /></button>
+                          <button className="btn btn-ghost btn-xs btn-icon" aria-label="Edit" onClick={() => setDraft({ id: r.id, department_id: r.department_id, label: r.label || "", days: r.days, from_time: r.from_time.slice(0, 5), to_time: r.to_time.slice(0, 5), min_people: r.min_people, max_leave_same_day: r.max_leave_same_day })}><Pencil size={13} /></button>
                           <button className="btn btn-ghost btn-xs btn-icon text-danger" aria-label="Remove" onClick={() => remove(r)}><Trash2 size={13} /></button>
                         </>
                       )}

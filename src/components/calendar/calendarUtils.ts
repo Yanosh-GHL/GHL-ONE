@@ -167,8 +167,8 @@ export const fmt = format;
 
 export function timeLabel(item: CalItem) {
   if (item.all_day) return "All day";
-  const s = format(new Date(item.starts_at), "HH:mm");
-  return item.ends_at && !item.all_day ? `${s}–${format(new Date(item.ends_at), "HH:mm")}` : s;
+  const s = format(new Date(item.starts_at), "h:mm a");
+  return item.ends_at && !item.all_day ? `${s}–${format(new Date(item.ends_at), "h:mm a")}` : s;
 }
 
 export function entityLink(item: CalItem) {

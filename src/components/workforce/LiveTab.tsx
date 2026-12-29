@@ -10,7 +10,7 @@ import { Blink } from "@/components/providers/ActivityProvider";
 import { onData } from "@/components/providers/LiveDataProvider";
 import { DeptStatusPill } from "@/components/admin/AdminBits";
 import { TeamBoard } from "@/components/attendance/TeamBoard";
-import { ago, cn } from "@/lib/utils";
+import { fmtClock, ago, cn } from "@/lib/utils";
 import { absenceText, dayLabel, fmtMinutes, istTime, type BoardRow } from "@/components/attendance/attendanceUtils";
 import { asLive, type WorkforceLiveData } from "./lib";
 
@@ -161,7 +161,7 @@ export function LiveTab({ initial, board, today }: { initial: WorkforceLiveData 
         <ListCard title="Not clocked in" icon={<UserX size={15} className="text-muted" />} count={live.not_in.length} empty="Everyone expected today has checked in or is on approved leave." subtitle="Shift has started, no check-in, no approved leave">
           {live.not_in.map((n) => (
             <PersonRow key={n.user_id} id={n.user_id} name={n.name} departmentId={n.department_id}>
-              {n.shift_start && <span className="text-[11px] text-muted num hidden sm:inline">shift {n.shift_start.slice(0, 5)}</span>}
+              {n.shift_start && <span className="text-[11px] text-muted num hidden sm:inline">shift {fmtClock(n.shift_start)}</span>}
               <span className={cn("text-xs num", n.minutes_late >= 60 ? "text-danger" : "text-warn")}>{fmtMinutes(n.minutes_late)} late</span>
             </PersonRow>
           ))}

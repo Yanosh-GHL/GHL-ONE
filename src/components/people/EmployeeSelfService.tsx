@@ -6,7 +6,7 @@ import { Briefcase, FileUp, Laptop, PackagePlus, Pencil, Send, X } from "lucide-
 import { createClient } from "@/lib/supabase/client";
 import { Button, Card, CardHeader, EmptyState, Field, Input, Modal, Pill, Select, Spinner, Textarea, useToast } from "@/components/ui";
 import { useSession } from "@/components/providers/SessionProvider";
-import { fmtDate, humanize, type Profile, type Tables } from "@/lib/utils";
+import { fmtClock, fmtDate, humanize, type Profile, type Tables } from "@/lib/utils";
 import { DocumentList, UploadDocumentModal } from "@/components/admin/hr/Documents";
 import { ASSET_KIND_LABEL, ASSET_KINDS, ASSET_REQUEST_TONE, EMPLOYMENT_LABEL, WORK_MODE_LABEL, type EmployeeDocument } from "@/components/admin/hr/lib";
 
@@ -27,7 +27,7 @@ export function EmploymentCard({ person }: { person: Profile }) {
   React.useEffect(() => {
     if (!person.shift_id) return;
     let alive = true;
-    createClient().from("shifts").select("name,start_time,end_time").eq("id", person.shift_id).maybeSingle().then(({ data }) => { if (alive && data) setShift(`${data.name} · ${data.start_time.slice(0, 5)}–${data.end_time.slice(0, 5)}`); });
+    createClient().from("shifts").select("name,start_time,end_time").eq("id", person.shift_id).maybeSingle().then(({ data }) => { if (alive && data) setShift(`${data.name} · ${fmtClock(data.start_time)}–${fmtClock(data.end_time)}`); });
     return () => { alive = false; };
   }, [person.shift_id]);
   const rows: { label: string; value: React.ReactNode }[] = [

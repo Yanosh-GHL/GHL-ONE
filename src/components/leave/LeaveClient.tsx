@@ -9,7 +9,7 @@ import { PersonChip } from "@/components/tasks/TaskBits";
 import { useSession } from "@/components/providers/SessionProvider";
 import { Blink, useSeen } from "@/components/providers/ActivityProvider";
 import { announceDataChange, onData } from "@/components/providers/LiveDataProvider";
-import { APPROVAL_STATUS_TONE, cn, fmtDate, fmtTime, isAdminRole, isLeadPlus, isManagerPlus } from "@/lib/utils";
+import { fmtClock, APPROVAL_STATUS_TONE, cn, fmtDate, fmtTime, isAdminRole, isLeadPlus, isManagerPlus } from "@/lib/utils";
 import { addDays, dayLabel, fmtMinutes, istDay } from "@/components/attendance/attendanceUtils";
 import { ApplyLeaveModal } from "./ApplyLeaveModal";
 import { PermissionModal } from "./PermissionModal";
@@ -271,7 +271,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
                       <div key={p.id} className="px-[var(--s4)] py-2.5">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm font-medium num">{dayLabel(p.day)}</span>
-                          <span className="text-sm num text-2">{p.start_time.slice(0, 5)} – {p.end_time.slice(0, 5)}</span>
+                          <span className="text-sm num text-2">{fmtClock(p.start_time)} – {fmtClock(p.end_time)}</span>
                           <Pill tone="tone-info">{fmtMinutes(p.duration_minutes)}</Pill>
                           <Pill tone={p.status === "cancelled" ? "tone-muted" : APPROVAL_STATUS_TONE[p.status as "pending" | "approved" | "rejected"]}>
                             {p.status === "cancelled" ? "Cancelled" : leaveStatusLabel(p.status as "pending" | "approved" | "rejected")}
@@ -396,7 +396,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
                             <div className="flex items-center gap-2 flex-wrap">
                               <PersonChip id={p.user_id} size={20} />
                               <span className="text-sm font-medium num">{dayLabel(p.day)}</span>
-                              <span className="text-sm num text-2">{p.start_time.slice(0, 5)} – {p.end_time.slice(0, 5)}</span>
+                              <span className="text-sm num text-2">{fmtClock(p.start_time)} – {fmtClock(p.end_time)}</span>
                               <Pill tone="tone-info">{fmtMinutes(p.duration_minutes)}</Pill>
                               <Pill tone="tone-warn">Pending</Pill>
                             </div>
@@ -423,7 +423,7 @@ export function LeaveClient({ data, initialTab }: { data: LeaveData; initialTab?
                           <div className="flex items-center gap-2 flex-wrap">
                             <PersonChip id={p.user_id} size={18} />
                             <span className="text-xs font-medium num">{dayLabel(p.day)}</span>
-                            <span className="text-xs num text-2">{p.start_time.slice(0, 5)} – {p.end_time.slice(0, 5)}</span>
+                            <span className="text-xs num text-2">{fmtClock(p.start_time)} – {fmtClock(p.end_time)}</span>
                             <Pill tone="tone-info">{fmtMinutes(p.duration_minutes)}</Pill>
                             {/* Status and approver wrap together, so "by …" always sits beside the status. */}
                             <span className="inline-flex items-center gap-2 flex-wrap">
@@ -533,14 +533,6 @@ function Timeline({ leave, requiresHr }: { leave: LeaveRow; requiresHr: boolean 
   );
 }
 
-function fmtTime12h(t: string) {
-  const [hh, mm] = t.slice(0, 5).split(":").map(Number);
-  if (Number.isNaN(hh) || Number.isNaN(mm)) return t.slice(0, 5);
-  const suffix = hh >= 12 ? "PM" : "AM";
-  const h12 = hh % 12 || 12;
-  return `${h12}:${String(mm).padStart(2, "0")} ${suffix}`;
-}
-
 /** List of approved leaves and approved hourly permissions for today and the next 3 weeks. */
 function TeamStrip({
   leaves,
@@ -640,7 +632,7 @@ function TeamStrip({
         ) : (
           <div className="mt-1.5 flex items-center justify-between gap-2 text-xs pl-7 flex-wrap">
             <span className="inline-flex items-center gap-1 text-[11px] font-medium" style={{ color: "var(--info)" }}>
-              <Clock size={11} /> {fmtTime12h(item.perm.start_time)} – {fmtTime12h(item.perm.end_time)}
+              <Clock size={11} /> {fmtClock(item.perm.start_time)} – {fmtClock(item.perm.end_time)}
             </span>
             <span className="text-muted num text-[11px]">
               {item.isToday ? "Today" : dayLabel(item.perm.day, { day: "numeric", month: "short" })}

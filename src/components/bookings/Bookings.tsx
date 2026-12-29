@@ -8,7 +8,7 @@ import { Button, Card, CardHeader, EmptyState, Field, Input, Modal, PageHeader, 
 import { PersonChip } from "@/components/tasks/TaskBits";
 import { useSession } from "@/components/providers/SessionProvider";
 import { useSeen } from "@/components/providers/ActivityProvider";
-import { cn, fmtDate, fmtTime, type Tables } from "@/lib/utils";
+import { fmtClock, cn, fmtDate, fmtTime, type Tables } from "@/lib/utils";
 import { RESOURCE_KINDS, RESOURCE_KIND_LABEL, addDaysLocal, friendlyError, useTouchModule } from "@/components/intel/lib";
 
 export type ResourceRow = Tables<"resources">;
@@ -54,7 +54,7 @@ export function Bookings({ resources, bookings, day: initialDay, canManage }: { 
         <Card className="overflow-x-auto">
           <table className="w-full text-xs min-w-[720px] border-collapse">
             <thead>
-              <tr className="text-left text-[11px] uppercase tracking-wider text-muted"><th className="px-[var(--s3)] py-2 font-medium w-[200px]">{fmtDate(day)}</th>{HOURS.map((h) => <th key={h} className="px-1 py-2 font-medium num text-center">{String(h).padStart(2, "0")}</th>)}</tr>
+              <tr className="text-left text-[11px] uppercase tracking-wider text-muted"><th className="px-[var(--s3)] py-2 font-medium w-[200px]">{fmtDate(day)}</th>{HOURS.map((h) => <th key={h} className="px-1 py-2 font-medium num text-center">{h % 12 || 12} {h >= 12 ? "PM" : "AM"}</th>)}</tr>
             </thead>
             <tbody className="divide-y">
               {list.map((r) => {
@@ -77,7 +77,7 @@ export function Bookings({ resources, bookings, day: initialDay, canManage }: { 
                               {(b.user_id === profile.id || canManage) && new Date(b.starts_at).getTime() === Math.max(new Date(b.starts_at).getTime(), slotStart) && <button type="button" onClick={() => cancel(b)} disabled={busy === b.id} className="mt-0.5 inline-flex items-center gap-0.5 opacity-80 hover:opacity-100"><X size={9} /> cancel</button>}
                             </div>
                           ) : (
-                            <button type="button" onClick={() => setBooking({ resource: r, hour: h })} className="w-full min-h-[40px] rounded-[var(--radius-sm)] hover:bg-[var(--neutral-bg)]" aria-label={`Book ${r.name} at ${h}:00`} />
+                            <button type="button" onClick={() => setBooking({ resource: r, hour: h })} className="w-full min-h-[40px] rounded-[var(--radius-sm)] hover:bg-[var(--neutral-bg)]" aria-label={`Book ${r.name} at ${fmtClock(`${h}:00`)}`} />
                           )}
                         </td>
                       );

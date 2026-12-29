@@ -13,7 +13,7 @@ const IST = "Asia/Kolkata";
 export function fmt(d?: string | null, withTime = false) {
   if (!d) return "—";
   const date = new Date(d);
-  return date.toLocaleString("en-IN", { timeZone: IST, day: "2-digit", month: "short", ...(withTime ? { hour: "2-digit", minute: "2-digit", hour12: false } : {}) });
+  return date.toLocaleString("en-IN", { timeZone: IST, day: "2-digit", month: "short", ...(withTime ? { hour: "2-digit", minute: "2-digit", hour12: true } : {}) });
 }
 export function todayIST() {
   return new Date().toLocaleDateString("en-CA", { timeZone: IST });
@@ -32,7 +32,7 @@ export async function attendanceToday(db: DB, userId: string) {
   const last = events[events.length - 1];
   const firstIn = events.find((e) => e.kind === "clock_in");
   const phase = !last ? "out" : last.kind === "clock_out" ? "done" : last.kind === "break_start" ? "break" : "in";
-  const at = (d?: string) => (d ? new Date(d).toLocaleTimeString("en-GB", { timeZone: IST, hour: "2-digit", minute: "2-digit" }) : "");
+  const at = (d?: string) => (d ? new Date(d).toLocaleTimeString("en-US", { timeZone: IST, hour: "numeric", minute: "2-digit", hour12: true }) : "");
   const state =
     phase === "out" ? "not clocked in yet today"
     : phase === "done" ? `clocked in at ${at(firstIn?.occurred_at)} and clocked out at ${at(last?.occurred_at)}`

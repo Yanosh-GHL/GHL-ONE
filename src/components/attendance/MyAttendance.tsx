@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AlertTriangle, Check, ChevronLeft, ChevronRight, Clock, Contrast, GraduationCap, House, LogOut, MapPin, PartyPopper, Plane, ShieldCheck, TreePalm, UserX, X, type LucideIcon } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Card, CardHeader, EmptyState, Pill, Skeleton, Stat, useToast } from "@/components/ui";
-import { cn } from "@/lib/utils";
+import { fmtClock, cn } from "@/lib/utils";
 import { useSession } from "@/components/providers/SessionProvider";
 import { WhatIsRecorded } from "@/components/people/PrivacyCenter";
 import { ClockCard } from "./ClockWidget";
@@ -14,7 +14,7 @@ import { UpcomingHolidays } from "@/components/leave/HolidaysTab";
 import { onAttendanceChange } from "./attendanceLive";
 import { onData } from "@/components/providers/LiveDataProvider";
 import { useMyShift } from "./useWorkingDays";
-import { EARLY_REASON_LABEL, ATT_STATUS_COLOR, ATT_STATUS_LABEL, ATT_STATUS_TONE, MODE_LABEL, absenceText, addDays, CHECKOUT_EVIDENCE_TEXT, dayLabel, fmtHours, fmtMinutes, isoWeekday, istDay, istTime, monthBounds, type AttendanceDay } from "./attendanceUtils";
+import { EARLY_REASON_LABEL, ATT_STATUS_COLOR, ATT_STATUS_LABEL, ATT_STATUS_TONE, MODE_LABEL, absenceText, addDays, CHECKOUT_EVIDENCE_TEXT, dayLabel, fmtHours, fmtMinutes, isoWeekday, istDay, istHM, istTime, monthBounds, type AttendanceDay } from "./attendanceUtils";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -58,14 +58,8 @@ function shiftHours(shift: { start: string; end: string }) {
   return marks;
 }
 
-/** "14:00:00" → "2:00 PM" */
-function time12(t: string) {
-  const [h, m] = t.split(":").map(Number);
-  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`;
-}
-
 /** "27 Dec, 5:10 PM" in IST */
-const stamp = (iso: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso));
+const stamp = (iso: string) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(iso)).replace(/[ap]m$/, (m) => m.toUpperCase());
 
 const PERM_STATUS: Record<string, { label: string; tone: string; by: string }> = {
   approved: { label: "Approved", tone: "tone-success", by: "Approved by" },
@@ -86,12 +80,12 @@ function permRange(p: PermRow) {
 
 function avgTime(days: AttendanceDay[]) {
   const ins = days.filter((d) => d.first_in).map((d) => {
-    const [h, m] = istTime(d.first_in).split(":").map(Number);
+    const [h, m] = istHM(d.first_in!).split(":").map(Number);
     return h * 60 + m;
   });
   if (!ins.length) return "—";
   const avg = Math.round(ins.reduce((a, b) => a + b, 0) / ins.length);
-  return `${String(Math.floor(avg / 60)).padStart(2, "0")}:${String(avg % 60).padStart(2, "0")}`;
+  return fmtClock(`${Math.floor(avg / 60)}:${avg % 60}`);
 }
 
 export function MyAttendance({ initialDays, initialMonth }: { initialDays: AttendanceDay[]; initialMonth: string }) {
@@ -107,7 +101,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
      without a refresh. */
   const [nowHm, setNowHm] = React.useState<string | null>(null);
   React.useEffect(() => {
-    const tick = () => setNowHm(istTime(new Date()));
+    const tick = () => setNowHm(istHM(new Date()));
     const first = setTimeout(tick, 0);
     const t = setInterval(tick, 60_000);
     return () => { clearTimeout(first); clearInterval(t); };
@@ -363,7 +357,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
             if (st?.status === "absent") return (
               <div className="space-y-2">
                 <Pill tone={ATT_STATUS_TONE.absent} size="lg">{ATT_STATUS_LABEL.absent}</Pill>
-                <div className="text-muted">No clock-in was recorded on this working day{selected === today && myShift ? `, and your shift ended at ${myShift.end}` : ""}. If you worked, request a correction from the Corrections tab.</div>
+                <div className="text-muted">No clock-in was recorded on this working day{selected === today && myShift ? `, and your shift ended at ${fmtClock(myShift.end)}` : ""}. If you worked, request a correction from the Corrections tab.</div>
               </div>
             );
             if (st?.status === "holiday") return (
@@ -378,7 +372,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                 <div className="text-muted">Approved leave{inf?.leave[selected] ? ` · ${inf.leave[selected].replace(/_/g, " ")}` : ""}.</div>
               </div>
             );
-            return <div className="text-muted">{selected > today ? "In the future." : isDayOff(selected) ? `Week off — not one of your working days.${holidayOf(selected) ? ` (${holidayOf(selected)} also falls on this day.)` : ""}` : selected === today ? `Not clocked in yet${myShift ? ` — this day counts as absent if there is no clock-in by ${myShift.end}` : ""}.` : "No clock-in recorded. If you worked that day, request a correction from the Corrections tab."}</div>;
+            return <div className="text-muted">{selected > today ? "In the future." : isDayOff(selected) ? `Week off — not one of your working days.${holidayOf(selected) ? ` (${holidayOf(selected)} also falls on this day.)` : ""}` : selected === today ? `Not clocked in yet${myShift ? ` — this day counts as absent if there is no clock-in by ${fmtClock(myShift.end)}` : ""}.` : "No clock-in recorded. If you worked that day, request a correction from the Corrections tab."}</div>;
           })()
         ) : (
           <div className="space-y-2">
@@ -426,7 +420,7 @@ export function MyAttendance({ initialDays, initialMonth }: { initialDays: Atten
                 <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: "var(--permission)" }}><Clock size={13} aria-hidden /> Permission</span>
                 <Pill tone={st.tone}>{st.label}</Pill>
               </div>
-              <div className="num font-medium">{time12(p.start_time)} – {time12(p.end_time)} · {fmtMinutes(p.duration_minutes)}</div>
+              <div className="num font-medium">{fmtClock(p.start_time)} – {fmtClock(p.end_time)} · {fmtMinutes(p.duration_minutes)}</div>
               <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
                 <dt className="text-muted">Reason</dt><dd className="break-words">{p.reason}</dd>
                 {by && <><dt className="text-muted">{st.by}</dt><dd>{by}{p.decided_at ? ` · ${stamp(p.decided_at)}` : ""}</dd></>}
